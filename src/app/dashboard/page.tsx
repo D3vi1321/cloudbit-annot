@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import CreateProjectModal from '@/components/CreateProjectModal'
 import UploadTasksModal from '@/components/UploadTasksModal'
+import SwitchAccount from '@/components/SwitchAccount'
 import { FolderKanban, ListChecks, ShieldCheck, LogOut, Sparkles, Copy, BarChart3 } from 'lucide-react'
 
 export default async function DashboardPage() {
@@ -111,6 +112,8 @@ export default async function DashboardPage() {
                 </code>
               </div>
             )}
+
+            <SwitchAccount />
           </div>
 
           {/* Role-Specific Sidebar Links */}

@@ -4,12 +4,6 @@ import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 
-const DEMO_ACCOUNTS = [
-  { role: 'Admin', email: 'admin@demo.dev', password: 'Demo@1234', color: 'indigo' },
-  { role: 'Annotator', email: 'annotator1@test.dev', password: 'Test1234!', color: 'emerald' },
-  { role: 'Reviewer', email: 'reviewer1@test.dev', password: 'Test1234!', color: 'amber' },
-] as const
-
 export default function LoginPage() {
   const [isSignUp, setIsSignUp] = useState(false)
   const [showReset, setShowReset] = useState(false)
@@ -64,18 +58,6 @@ export default function LoginPage() {
     setLoading(false)
     if (error) setError(error.message)
     else setResetSent(true)
-  }
-
-  async function handleQuickLogin(demo: (typeof DEMO_ACCOUNTS)[number]) {
-    setError(null)
-    setLoading(true)
-    const { error } = await supabase.auth.signInWithPassword({
-      email: demo.email,
-      password: demo.password,
-    })
-    if (error) setError(error.message)
-    else router.push('/dashboard')
-    setLoading(false)
   }
 
   return (
@@ -232,37 +214,6 @@ export default function LoginPage() {
             </button>
           )}
         </form>
-        )}
-
-        {/* Quick Demo Login */}
-        {!isSignUp && !showReset && (
-          <div className="mt-6 pt-5 border-t border-slate-800">
-            <p className="text-[11px] uppercase tracking-wider text-slate-500 text-center mb-3">
-              Quick Demo Login
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {DEMO_ACCOUNTS.map((demo) => (
-                <button
-                  key={demo.email}
-                  type="button"
-                  disabled={loading}
-                  onClick={() => handleQuickLogin(demo)}
-                  className={`py-2 px-1 rounded-lg text-xs font-semibold border transition disabled:opacity-50 ${
-                    demo.color === 'indigo'
-                      ? 'bg-indigo-950/50 border-indigo-800 text-indigo-300 hover:bg-indigo-900/50'
-                      : demo.color === 'emerald'
-                      ? 'bg-emerald-950/50 border-emerald-800 text-emerald-300 hover:bg-emerald-900/50'
-                      : 'bg-amber-950/50 border-amber-800 text-amber-300 hover:bg-amber-900/50'
-                  }`}
-                >
-                  {demo.role}
-                </button>
-              ))}
-            </div>
-            <p className="text-[10px] text-slate-600 text-center mt-2">
-              Demo accounts for testing — remove before production.
-            </p>
-          </div>
         )}
 
         <button
