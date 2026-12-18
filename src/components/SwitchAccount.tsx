@@ -3,18 +3,48 @@
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
-import { Repeat, X, LogOut, Lock } from 'lucide-react'
-import { DEMO_ACCOUNTS } from '@/lib/demoAccounts'
+import { Repeat, X, LogOut, Lock, Mail, ShieldCheck, ListChecks, ClipboardCheck } from 'lucide-react'
+
+const USER_TYPES = [
+  {
+    role: 'admin',
+    label: 'Admin',
+    desc: 'Projects, datasets, exports & analytics',
+    icon: ShieldCheck,
+    color: 'indigo',
+  },
+  {
+    role: 'annotator',
+    label: 'Annotator',
+    desc: 'Labeling task queue',
+    icon: ListChecks,
+    color: 'emerald',
+  },
+  {
+    role: 'reviewer',
+    label: 'Reviewer',
+    desc: 'QA review & approvals',
+    icon: ClipboardCheck,
+    color: 'amber',
+  },
+] as const
 
 const COLOR_STYLES: Record<string, string> = {
-  indigo: 'bg-indigo-950/60 border-indigo-700 text-indigo-300 hover:bg-indigo-900/60',
-  emerald: 'bg-emerald-950/60 border-emerald-700 text-emerald-300 hover:bg-emerald-900/60',
-  amber: 'bg-amber-950/60 border-amber-700 text-amber-300 hover:bg-amber-900/60',
+  indigo: 'border-indigo-700 text-indigo-300 hover:bg-indigo-950/60',
+  emerald: 'border-emerald-700 text-emerald-300 hover:bg-emerald-950/60',
+  amber: 'border-amber-700 text-amber-300 hover:bg-amber-950/60',
+}
+
+const ICON_COLORS: Record<string, string> = {
+  indigo: 'text-indigo-400',
+  emerald: 'text-emerald-400',
+  amber: 'text-amber-400',
 }
 
 export default function SwitchAccount() {
   const [open, setOpen] = useState(false)
-  const [selected, setSelected] = useState<(typeof DEMO_ACCOUNTS)[number] | null>(null)
+  const [userType, setUserType] = useState<(typeof USER_TYPES)[number] | null>(null)
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -23,26 +53,22 @@ export default function SwitchAccount() {
   const router = useRouter()
 
   function reset() {
-    setSelected(null)
+    setUserType(null)
+    setEmail('')
     setPassword('')
     setError(null)
   }
 
-  async function switchTo(e: React.FormEvent) {
+  async function handleLogin(e: React.FormEvent) {
     e.preventDefault()
-    if (!selected) return
     setLoading(true)
     setError(null)
 
-    // Server-side verification — wrong password means no switch
-    const { error } = await supabase.auth.signInWithPassword({
-      email: selected.email,
-      password,
-    })
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
     setLoading(false)
 
     if (error) {
-      setError('Incorrect password. Switch cancelled.')
+      setError('Invalid email or password. Please check your credentials.')
       setPassword('')
       return
     }
@@ -74,7 +100,7 @@ export default function SwitchAccount() {
           <div className="bg-slate-900 border border-slate-800 rounded-xl w-full max-w-sm p-6">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-800">
               <h2 className="text-base font-bold">
-                {selected ? `Sign in as ${selected.role}` : 'Switch Account'}
+                {userType ? `Sign in as ${userType.label}` : 'Switch Account'}
               </h2>
               <button onClick={() => { setOpen(false); reset() }} className="text-slate-400 hover:text-white">
                 <X className="w-5 h-5" />
@@ -87,43 +113,59 @@ export default function SwitchAccount() {
               </div>
             )}
 
-            {!selected ? (
-              <div className="space-y-2">
-                {DEMO_ACCOUNTS.map((demo) => (
-                  <button
-                    key={demo.email}
-                    onClick={() => setSelected(demo)}
-                    className={`w-full flex items-center justify-between px-4 py-2.5 rounded-lg border text-sm font-medium transition ${COLOR_STYLES[demo.color]}`}
-                  >
-                    <span className="text-left">
-                      <span className="block font-semibold">{demo.role}</span>
-                      <span className="block text-[10px] opacity-70 font-normal">{demo.label}</span>
-                    </span>
-                    <span className="text-xs">Select →</span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <form onSubmit={switchTo} className="space-y-3">
-                <p className="text-xs text-slate-400">
-                  Enter the password for <strong className="text-slate-200">{selected.label}</strong> ({selected.email}) to switch.
+            {!userType ? (
+              <>
+                <p className="text-xs text-slate-400 mb-3">
+                  Select the type of account you want to switch to:
                 </p>
+                <div className="space-y-2">
+                  {USER_TYPES.map((t) => (
+                    <button
+                      key={t.role}
+                      onClick={() => setUserType(t)}
+                      className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg border bg-slate-950/50 text-left transition ${COLOR_STYLES[t.color]}`}
+                    >
+                      <t.icon className={`w-5 h-5 shrink-0 ${ICON_COLORS[t.color]}`} />
+                      <span>
+                        <span className="block text-sm font-semibold">{t.label}</span>
+                        <span className="block text-[10px] opacity-70 font-normal">{t.desc}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <form onSubmit={handleLogin} className="space-y-3">
+                <p className="text-xs text-slate-400">
+                  Enter credentials for a <strong className="text-slate-200">{userType.label}</strong> account.
+                </p>
+                <div className="relative">
+                  <Mail className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    required
+                    autoFocus
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Email / User ID"
+                    className="w-full pl-9 pr-3 py-2.5 bg-slate-800 border border-slate-700 rounded-lg text-sm"
+                  />
+                </div>
                 <div className="relative">
                   <Lock className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="password"
                     required
-                    autoFocus
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Account password"
+                    placeholder="Password"
                     className="w-full pl-9 pr-3 py-2.5 bg-slate-800 border border-slate-700 rounded-lg text-sm"
                   />
                 </div>
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={reset}
+                    onClick={() => { setUserType(null); setError(null); setPassword('') }}
                     className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs font-medium transition"
                   >
                     Back
@@ -133,7 +175,7 @@ export default function SwitchAccount() {
                     disabled={loading}
                     className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-500 rounded-lg text-xs font-semibold transition disabled:opacity-50"
                   >
-                    {loading ? 'Verifying...' : 'Switch Account'}
+                    {loading ? 'Verifying...' : 'Login'}
                   </button>
                 </div>
               </form>
@@ -146,11 +188,8 @@ export default function SwitchAccount() {
                 className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs font-medium transition disabled:opacity-50"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                Sign out & use a different account
+                Sign out to login page
               </button>
-              <p className="text-[10px] text-slate-600 text-center mt-2">
-                Demo accounts for testing — remove before production.
-              </p>
             </div>
           </div>
         </div>
