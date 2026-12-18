@@ -1,0 +1,152 @@
+'use client'
+
+import { useState } from 'react'
+import { createClient } from '@/lib/supabase/client'
+import { ingestTaskPayloads, insertTasks } from '@/lib/dataset'
+import { useRouter } from 'next/navigation'
+import { Upload, X, FileImage, Film, FileText, Plus } from 'lucide-react'
+
+export default function UploadTasksModal({ projectId, projectTitle }: { projectId: string; projectTitle: string }) {
+  const [open, setOpen] = useState(false)
+  const [files, setFiles] = useState<FileList | null>(null)
+  const [rawInput, setRawInput] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState<string | null>(null)
+
+  const supabase = createClient()
+  const router = useRouter()
+
+  async function handleUpload(e: React.FormEvent) {
+    e.preventDefault()
+    setError(null)
+    setSuccess(null)
+    setLoading(true)
+
+    try {
+      const taskPayloads = await ingestTaskPayloads(supabase, { projectId, files, rawInput })
+      await insertTasks(supabase, projectId, taskPayloads)
+
+      setSuccess(`${taskPayloads.length} new task(s) added to "${projectTitle}".`)
+      setFiles(null)
+      setRawInput('')
+      router.refresh()
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null && 'message' in err
+          ? String((err as { message: unknown }).message)
+          : JSON.stringify(err)
+      setError(msg)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <>
+      <button
+        onClick={() => {
+          setOpen(true)
+          setError(null)
+          setSuccess(null)
+        }}
+        className="px-3 py-1.5 text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition cursor-pointer"
+      >
+        <span className="flex items-center gap-1.5">
+          <Plus className="w-3.5 h-3.5" />
+          Upload More Tasks
+        </span>
+      </button>
+
+      {open && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
+          <div className="bg-slate-900 border border-slate-800 rounded-xl w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-5 pb-3 border-b border-slate-800">
+              <div>
+                <h2 className="text-lg font-bold">Upload More Tasks</h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Adding tasks to <span className="text-indigo-300">{projectTitle}</span>
+                </p>
+              </div>
+              <button onClick={() => setOpen(false)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {error && (
+              <div className="mb-4 p-3 rounded bg-red-950/60 border border-red-800 text-red-300 text-sm break-words">
+                {error}
+              </div>
+            )}
+            {success && (
+              <div className="mb-4 p-3 rounded bg-emerald-950/60 border border-emerald-800 text-emerald-300 text-sm">
+                {success}
+              </div>
+            )}
+
+            <form onSubmit={handleUpload} className="space-y-4">
+              {/* Direct Media Upload Box */}
+              <div className="border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-xl p-5 text-center bg-slate-950/50 transition">
+                <div className="flex justify-center gap-3 text-indigo-400 mb-2">
+                  <FileImage className="w-5 h-5" />
+                  <Film className="w-5 h-5" />
+                  <FileText className="w-5 h-5" />
+                </div>
+                <label className="cursor-pointer block">
+                  <span className="text-sm font-medium text-indigo-400 hover:underline">
+                    Click to select Images, Videos, or Audio files
+                  </span>
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/*,video/*,audio/*"
+                    onChange={(e) => setFiles(e.target.files)}
+                    className="hidden"
+                  />
+                </label>
+                <p className="text-xs text-slate-400 mt-1">
+                  {files && files.length > 0
+                    ? `${files.length} file(s) selected ready to upload`
+                    : 'Supports JPG, PNG, MP4, WebM, MP3, WAV (select multiple files at once)'}
+                </p>
+              </div>
+
+              {/* Optional Text / JSON / URLs Input */}
+              <div>
+                <label className="text-xs font-medium text-slate-400 flex items-center gap-1 mb-1">
+                  <Upload className="w-3.5 h-3.5" /> Or Paste Text Prompts / Media URLs (one per line) / JSON Array
+                </label>
+                <textarea
+                  rows={5}
+                  value={rawInput}
+                  onChange={(e) => setRawInput(e.target.value)}
+                  placeholder={`Paste image/video URLs one per line, text prompts, or JSON:\n[{"prompt": "Hello", "response_a": "Hi", "response_b": "Hey"}]`}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-xs font-mono text-slate-200"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  className="px-4 py-2 text-sm bg-slate-800 hover:bg-slate-700 rounded-lg"
+                >
+                  {success ? 'Done' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="px-5 py-2 text-sm bg-indigo-600 hover:bg-indigo-500 rounded-lg font-semibold disabled:opacity-50"
+                >
+                  {loading ? 'Uploading Tasks...' : 'Add Tasks to Project'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
