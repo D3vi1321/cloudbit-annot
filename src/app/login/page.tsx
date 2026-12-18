@@ -266,7 +266,12 @@ export default function LoginPage() {
         )}
 
         <button
-          onClick={() => setIsSignUp(!isSignUp)}
+          onClick={() => {
+            setIsSignUp(!isSignUp)
+            setShowReset(false)
+            setResetSent(false)
+            setError(null)
+          }}
           className="mt-4 w-full text-center text-xs text-slate-400 hover:text-slate-200"
         >
           {isSignUp ? 'Already have an account? Sign in' : "Don't have an account? Sign up"}
