@@ -76,7 +76,7 @@ function GoldTaskCard({
   }
 
   return (
-    <div className="glass rounded-xl p-4 space-y-3">
+    <div className="bg-slate-900 border border-white/10 rounded-xl p-4 space-y-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm text-slate-200 truncate">{taskPreview(task.payload)}</p>

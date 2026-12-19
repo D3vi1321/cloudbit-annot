@@ -192,7 +192,7 @@ export default function CreateProjectModal({ orgId, userId }: { orgId?: string; 
 
       {open && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="glass rounded-2xl w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto">
+          <div className="bg-slate-900 border border-white/10 rounded-2xl w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-5 pb-3 border-b border-white/10">
               <h2 className="text-lg font-bold">Create New Project & Upload Dataset</h2>
               <button onClick={() => setOpen(false)} className="text-slate-400 hover:text-white">

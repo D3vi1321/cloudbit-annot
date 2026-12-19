@@ -91,7 +91,7 @@ export default function ProjectGrid({
 
   if (projects.length === 0) {
     return (
-      <div className="glass rounded-2xl p-12 text-center space-y-4 fade-up">
+      <div className="bg-slate-900 border border-white/10 rounded-2xl p-12 text-center space-y-4 fade-up">
         <div className="w-14 h-14 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center mx-auto">
           <Sparkles className="w-7 h-7 text-indigo-400" />
         </div>
@@ -114,7 +114,7 @@ export default function ProjectGrid({
 
   if (filtered.length === 0) {
     return (
-      <div className="glass rounded-2xl p-10 text-center text-sm text-slate-400 fade-up">
+      <div className="bg-slate-900 border border-white/10 rounded-2xl p-10 text-center text-sm text-slate-400 fade-up">
         No projects match &ldquo;{query}&rdquo;
       </div>
     )
@@ -127,7 +127,7 @@ export default function ProjectGrid({
         return (
           <div
             key={project.id}
-            className="glass glow-hover rounded-2xl p-5 flex flex-col justify-between fade-up"
+            className="bg-slate-900 border border-white/10 rounded-2xl p-5 flex flex-col justify-between fade-up transition-all duration-300 hover:border-indigo-500/40 hover:shadow-lg hover:shadow-indigo-500/5 hover:-translate-y-0.5"
             style={{ animationDelay: `${i * 40}ms` }}
           >
             <div>

@@ -155,7 +155,7 @@ export default function AnnotationWorkspace({
 
       {/* Reviewer feedback from a previous rejection */}
       {priorFeedback && (
-        <div className="glass rounded-xl border-amber-500/30 px-5 py-3 text-xs text-amber-200/90 mb-6 flex items-start gap-2.5">
+        <div className="bg-slate-900 border border-amber-500/30 rounded-xl px-5 py-3 text-xs text-amber-200/90 mb-6 flex items-start gap-2.5">
           <span className="mt-0.5 w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
           <span>
             <strong className="uppercase tracking-wider text-amber-400 mr-1.5">Reviewer feedback:</strong>
@@ -165,7 +165,7 @@ export default function AnnotationWorkspace({
       )}
 
       {/* Instructions Banner */}
-      <div className="glass rounded-xl border-indigo-500/20 px-5 py-3 text-xs text-indigo-200/90 mb-6">
+      <div className="bg-slate-900 border border-indigo-500/20 rounded-xl px-5 py-3 text-xs text-indigo-200/90 mb-6">
         <strong className="uppercase tracking-wider mr-2 text-indigo-400">
           Guidelines:
         </strong>
@@ -190,7 +190,7 @@ export default function AnnotationWorkspace({
       ) : (
         <div className="flex-1 max-w-6xl w-full mx-auto p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* LEFT 2 COLUMNS: Media / Text Viewer */}
-          <div className="glass rounded-2xl p-5 flex flex-col justify-center">
+          <div className="bg-slate-900 border border-white/10 rounded-2xl p-5 flex flex-col justify-center">
             {isImage && task.payload.media_url && (
               <div className="h-[60vh] lg:h-[560px] rounded-xl overflow-hidden border border-white/10 bg-black">
                 <ImageAnnotatorCanvas
@@ -275,7 +275,7 @@ export default function AnnotationWorkspace({
           {/* RIGHT COLUMN: Labeling Controls & Submit */}
           <form
             onSubmit={handleSubmit}
-            className="glass rounded-2xl p-5 flex flex-col justify-between space-y-5"
+            className="bg-slate-900 border border-white/10 rounded-2xl p-5 flex flex-col justify-between space-y-5"
           >
             <div className="space-y-5">
               {/* Pairwise Quick Pick (only shown when response_a exists) */}

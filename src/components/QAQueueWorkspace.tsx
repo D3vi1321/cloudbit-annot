@@ -385,7 +385,7 @@ export default function QAQueueWorkspace({
         </div>
 
         {submittedTasks.length === 0 ? (
-          <div className="glass rounded-2xl p-12 text-center text-slate-400 text-sm">
+          <div className="bg-slate-900 border border-white/10 rounded-2xl p-12 text-center text-slate-400 text-sm">
             No tasks waiting in the QA queue right now.
           </div>
         ) : (
@@ -397,7 +397,7 @@ export default function QAQueueWorkspace({
               const shapes = getShapes(task)
 
               return (
-                <div key={task.id} className="glass rounded-2xl p-5 lg:p-6 space-y-4">
+                <div key={task.id} className="bg-slate-900 border border-white/10 rounded-2xl p-5 lg:p-6 space-y-4">
                   {/* Media / prompt */}
                   {task.payload.media_url ? (
                     <MediaPreview task={task} />

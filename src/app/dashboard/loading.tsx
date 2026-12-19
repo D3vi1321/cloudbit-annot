@@ -14,7 +14,7 @@ export default function DashboardLoading() {
         <div className="skeleton h-8 w-64 rounded-lg mb-8" />
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
           {[1, 2, 3, 4, 5, 6].map((i) => (
-            <div key={i} className="glass rounded-2xl p-5 space-y-4">
+            <div key={i} className="bg-slate-900 border border-white/10 rounded-2xl p-5 space-y-4">
               <div className="flex justify-between">
                 <div className="skeleton h-5 w-24 rounded" />
                 <div className="skeleton h-4 w-16 rounded" />

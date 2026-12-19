@@ -153,7 +153,7 @@ export default async function AnalyticsPage({
 
       <div className="max-w-6xl mx-auto space-y-8">
         {/* Annotator Performance Table */}
-        <section className="glass rounded-2xl overflow-hidden">
+        <section className="bg-slate-900 border border-white/10 rounded-2xl overflow-hidden">
           <div className="px-6 py-4 border-b border-white/10">
             <h2 className="font-semibold">Annotator Performance</h2>
             <p className="text-xs text-slate-400 mt-0.5">
