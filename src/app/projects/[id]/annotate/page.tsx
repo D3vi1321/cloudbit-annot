@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import AnnotationWorkspace from '@/components/AnnotationWorkspace'
+import AppShell from '@/components/AppShell'
 
 export default async function AnnotatePage({
   params,
@@ -15,7 +16,7 @@ export default async function AnnotatePage({
     // Role Guard: Only annotators can access the labeling screen
   const { data: profile } = await supabase
     .from('profiles')
-    .select('role')
+    .select('role, full_name, org_id, organizations(name)')
     .eq('id', user.id)
     .single()
 
@@ -79,12 +80,37 @@ export default async function AnnotatePage({
     }
   }
 
+  // Surface reviewer feedback from a previous rejected attempt
+  let priorFeedback: string | null = null
+  if (currentTask) {
+    const { data: priorAnnotations } = await supabase
+      .from('annotations')
+      .select('result')
+      .eq('task_id', currentTask.id)
+      .order('created_at', { ascending: false })
+      .limit(1)
+    priorFeedback = priorAnnotations?.[0]?.result?.reviewer_notes || null
+  }
+
   return (
-    <AnnotationWorkspace
-      key={currentTask?.id ?? 'empty'}
-      project={project}
-      task={currentTask}
-      annotatorId={user.id}
-    />
+    <AppShell
+      workspaceName={(profile?.organizations as { name?: string }[] | null)?.[0]?.name}
+      orgId={profile?.org_id}
+      role="annotator"
+      userName={profile?.full_name}
+      userEmail={user.email}
+      navItems={[
+        { href: '/dashboard', label: 'My Tasks', icon: 'dashboard' },
+      ]}
+      searchPlaceholder="Search projects..."
+    >
+      <AnnotationWorkspace
+        key={currentTask?.id ?? 'empty'}
+        project={project}
+        task={currentTask}
+        annotatorId={user.id}
+        priorFeedback={priorFeedback}
+      />
+    </AppShell>
   )
 }

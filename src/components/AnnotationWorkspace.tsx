@@ -32,10 +32,12 @@ export default function AnnotationWorkspace({
   project,
   task,
   annotatorId,
+  priorFeedback,
 }: {
   project: Project
   task: Task | null
   annotatorId: string
+  priorFeedback?: string | null
 }) {
   const labels =
     project.label_options && project.label_options.length > 0
@@ -128,32 +130,42 @@ export default function AnnotationWorkspace({
     selectedLabels.length > 0 || Boolean(winner) || imageShapes.length > 0
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      {/* Top Bar */}
-      <header className="border-b border-slate-800 bg-slate-900 px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-4">
+    <div className="text-slate-100">
+      {/* Compact context bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+        <div className="flex items-center gap-3 min-w-0">
           <Link
             href="/dashboard"
-            className="text-slate-400 hover:text-white flex items-center gap-1 text-sm"
+            className="text-slate-400 hover:text-white flex items-center gap-1.5 text-sm shrink-0"
           >
-            <ArrowLeft className="w-4 h-4" /> Dashboard
+            <ArrowLeft className="w-4 h-4" />
+            <span className="hidden sm:inline">Dashboard</span>
           </Link>
-          <span className="text-slate-700">|</span>
-          <h1 className="font-bold text-base">
-            CloudBit Annot — {project.title}
-          </h1>
+          <span className="text-slate-700 hidden sm:inline">|</span>
+          <h1 className="font-bold text-base truncate">{project.title}</h1>
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-mono bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700">
-          <Clock className="w-3.5 h-3.5 text-indigo-400" />
-          <span>
-            {Math.floor(seconds / 60)}m {seconds % 60}s
+        <div className="flex items-center gap-2 text-xs font-mono bg-white/5 border border-white/10 px-3 py-1.5 rounded-lg w-fit">
+          <Clock className="w-3.5 h-3.5 text-cyan-400" />
+          <span className="text-cyan-300">
+            {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
           </span>
         </div>
-      </header>
+      </div>
+
+      {/* Reviewer feedback from a previous rejection */}
+      {priorFeedback && (
+        <div className="glass rounded-xl border-amber-500/30 px-5 py-3 text-xs text-amber-200/90 mb-6 flex items-start gap-2.5">
+          <span className="mt-0.5 w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
+          <span>
+            <strong className="uppercase tracking-wider text-amber-400 mr-1.5">Reviewer feedback:</strong>
+            {priorFeedback}
+          </span>
+        </div>
+      )}
 
       {/* Instructions Banner */}
-      <div className="bg-indigo-950/40 border-b border-indigo-900/60 px-6 py-3 text-xs text-indigo-200">
+      <div className="glass rounded-xl border-indigo-500/20 px-5 py-3 text-xs text-indigo-200/90 mb-6">
         <strong className="uppercase tracking-wider mr-2 text-indigo-400">
           Guidelines:
         </strong>
@@ -170,7 +182,7 @@ export default function AnnotationWorkspace({
           </p>
           <Link
             href="/dashboard"
-            className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 rounded-lg text-sm font-medium"
+            className="px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 rounded-lg text-sm font-medium transition"
           >
             Back to Dashboard
           </Link>
@@ -178,9 +190,9 @@ export default function AnnotationWorkspace({
       ) : (
         <div className="flex-1 max-w-6xl w-full mx-auto p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* LEFT 2 COLUMNS: Media / Text Viewer */}
-          <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col justify-center">
+          <div className="glass rounded-2xl p-5 flex flex-col justify-center">
             {isImage && task.payload.media_url && (
-              <div className="h-[560px] rounded-lg overflow-hidden border border-slate-700 bg-black">
+              <div className="h-[60vh] lg:h-[560px] rounded-xl overflow-hidden border border-white/10 bg-black">
                 <ImageAnnotatorCanvas
                   mediaUrl={task.payload.media_url}
                   labels={labels}
@@ -197,7 +209,7 @@ export default function AnnotationWorkspace({
                 <video
                   src={task.payload.media_url}
                   controls
-                  className="w-full max-h-[500px] rounded-lg bg-black border border-slate-700"
+                  className="w-full max-h-[60vh] lg:max-h-[500px] rounded-xl bg-black border border-white/10"
                 />
               </div>
             )}
@@ -213,7 +225,7 @@ export default function AnnotationWorkspace({
 
             {!task.payload.media_url && (
               <div className="space-y-4">
-                <div className="bg-slate-950 p-4 rounded-lg border border-slate-800">
+                <div className="bg-black/40 p-4 rounded-xl border border-white/10">
                   <span className="text-xs uppercase text-slate-400 font-semibold">
                     Prompt / Text
                   </span>
@@ -226,10 +238,10 @@ export default function AnnotationWorkspace({
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div
                       onClick={() => setWinner('response_a')}
-                      className={`cursor-pointer p-4 rounded-lg border-2 transition ${
+                      className={`cursor-pointer p-4 rounded-xl border-2 transition ${
                         winner === 'response_a'
-                          ? 'border-indigo-500 bg-indigo-950/30'
-                          : 'border-slate-800 bg-slate-950 hover:border-slate-700'
+                          ? 'border-indigo-500 bg-indigo-500/10 shadow-lg shadow-indigo-500/10'
+                          : 'border-white/10 bg-black/30 hover:border-white/25'
                       }`}
                     >
                       <strong className="text-xs text-indigo-400 block mb-2">
@@ -241,10 +253,10 @@ export default function AnnotationWorkspace({
                     </div>
                     <div
                       onClick={() => setWinner('response_b')}
-                      className={`cursor-pointer p-4 rounded-lg border-2 transition ${
+                      className={`cursor-pointer p-4 rounded-xl border-2 transition ${
                         winner === 'response_b'
-                          ? 'border-emerald-500 bg-emerald-950/30'
-                          : 'border-slate-800 bg-slate-950 hover:border-slate-700'
+                          ? 'border-emerald-500 bg-emerald-500/10 shadow-lg shadow-emerald-500/10'
+                          : 'border-white/10 bg-black/30 hover:border-white/25'
                       }`}
                     >
                       <strong className="text-xs text-emerald-400 block mb-2">
@@ -263,7 +275,7 @@ export default function AnnotationWorkspace({
           {/* RIGHT COLUMN: Labeling Controls & Submit */}
           <form
             onSubmit={handleSubmit}
-            className="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col justify-between space-y-5"
+            className="glass rounded-2xl p-5 flex flex-col justify-between space-y-5"
           >
             <div className="space-y-5">
               {/* Pairwise Quick Pick (only shown when response_a exists) */}
@@ -284,8 +296,8 @@ export default function AnnotationWorkspace({
                         onClick={() => setWinner(opt.id)}
                         className={`py-2 px-2 rounded-lg text-xs font-medium border transition ${
                           winner === opt.id
-                            ? 'bg-indigo-600 border-indigo-400 text-white'
-                            : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                            ? 'bg-gradient-to-r from-indigo-600 to-indigo-500 border-indigo-400 text-white shadow-lg shadow-indigo-600/20'
+                            : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
                         }`}
                       >
                         {opt.label}
@@ -311,8 +323,8 @@ export default function AnnotationWorkspace({
                         onClick={() => toggleLabel(label)}
                         className={`px-3 py-2 rounded-lg text-xs font-medium border transition ${
                           active
-                            ? 'bg-indigo-600 border-indigo-400 text-white'
-                            : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                            ? 'bg-gradient-to-r from-indigo-600 to-indigo-500 border-indigo-400 text-white shadow-lg shadow-indigo-600/20'
+                            : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
                         }`}
                       >
                         {label}
@@ -348,7 +360,7 @@ export default function AnnotationWorkspace({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Add rationale, object details, or timestamps..."
-                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm"
+                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-sm focus:outline-none focus:border-indigo-500/60 focus:ring-1 focus:ring-indigo-500/30 transition placeholder:text-slate-600"
                 />
               </div>
             </div>
@@ -356,7 +368,7 @@ export default function AnnotationWorkspace({
             <button
               type="submit"
               disabled={submitting || !canSubmit}
-              className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 rounded-lg text-sm font-semibold transition"
+              className="w-full py-3 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 disabled:opacity-40 rounded-lg text-sm font-semibold transition shadow-lg shadow-emerald-600/20"
             >
               {submitting ? 'Saving...' : 'Submit Annotation & Next →'}
             </button>

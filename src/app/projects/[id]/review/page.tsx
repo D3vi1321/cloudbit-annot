@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import QAQueueWorkspace from '@/components/QAQueueWorkspace'
+import AppShell from '@/components/AppShell'
 
 export default async function ReviewPage({
   params,
@@ -16,7 +17,7 @@ export default async function ReviewPage({
   // Role Guard: Only reviewers and admins can access the QA queue
   const { data: profile } = await supabase
     .from('profiles')
-    .select('role')
+    .select('role, full_name, org_id, organizations(name)')
     .eq('id', user.id)
     .single()
 
@@ -40,10 +41,22 @@ export default async function ReviewPage({
     .order('created_at', { ascending: true })
 
   return (
-    <QAQueueWorkspace
-      project={project}
-      tasks={tasks || []}
-      reviewerId={user.id}
-    />
+    <AppShell
+      workspaceName={(profile?.organizations as { name?: string }[] | null)?.[0]?.name}
+      orgId={profile?.org_id}
+      role={profile?.role === 'admin' ? 'admin' : 'reviewer'}
+      userName={profile?.full_name}
+      userEmail={user.email}
+      navItems={[
+        { href: '/dashboard', label: 'All Projects', icon: 'dashboard' },
+      ]}
+      searchPlaceholder="Search projects..."
+    >
+      <QAQueueWorkspace
+        project={project}
+        tasks={tasks || []}
+        reviewerId={user.id}
+      />
+    </AppShell>
   )
 }

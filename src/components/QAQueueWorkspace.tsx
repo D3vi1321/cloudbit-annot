@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Check, X, FileJson, Box, FolderDown } from 'lucide-react'
+import { ArrowLeft, Check, X, FileJson, Box, FolderDown, Video, Music, FileText, Tag } from 'lucide-react'
 
 interface CanvasPoint {
   x: number
@@ -41,6 +41,7 @@ interface Annotation {
     shapes?: CanvasShape[]
     bounding_boxes?: LegacyBox[]
     image?: { width: number; height: number }
+    reviewer_notes?: string
   }
 }
 
@@ -54,8 +55,18 @@ interface TaskWithAnnotations {
     text?: string
     file_name?: string
     media_url?: string
+    mime_type?: string
   }
   annotations: Annotation[]
+}
+
+function detectMediaType(task: TaskWithAnnotations): 'image' | 'video' | 'audio' | 'text' {
+  const url = task.payload.media_url || ''
+  const mime = task.payload.mime_type || ''
+  if (mime.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(url)) return 'video'
+  if (mime.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|flac)$/i.test(url)) return 'audio'
+  if (mime.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif|bmp)$/i.test(url)) return 'image'
+  return 'text'
 }
 
 // Normalized 0..1 shapes, falling back to legacy 0..100 bounding_boxes
@@ -80,19 +91,25 @@ export default function QAQueueWorkspace({
   reviewerId: string
 }) {
   const [updatingId, setUpdatingId] = useState<string | null>(null)
+  const [rejectNotes, setRejectNotes] = useState<Record<string, string>>({})
   const supabase = createClient()
   const router = useRouter()
 
   const submittedTasks = tasks.filter((t) => t.status === 'submitted')
   const approvedTasks = tasks.filter((t) => t.status === 'approved')
 
-  async function handleDecision(taskId: string, annotationId: string, decision: 'approved' | 'rejected') {
+  async function handleDecision(taskId: string, annotation: Annotation, decision: 'approved' | 'rejected') {
     setUpdatingId(taskId)
+
+    const feedback = rejectNotes[taskId]?.trim() || ''
+    const result = decision === 'rejected' && feedback
+      ? { ...(annotation.result || {}), reviewer_notes: feedback }
+      : annotation.result
 
     await supabase
       .from('annotations')
-      .update({ reviewer_id: reviewerId })
-      .eq('id', annotationId)
+      .update({ reviewer_id: reviewerId, result })
+      .eq('id', annotation.id)
 
     // If rejected, send back to pending so another annotator can redo it
     const nextTaskStatus = decision === 'approved' ? 'approved' : 'pending'
@@ -229,123 +246,263 @@ export default function QAQueueWorkspace({
     }
   }
 
+  const SHAPE_COLORS = ['#818cf8', '#34d399', '#fbbf24', '#f87171', '#22d3ee', '#a78bfa', '#fb923c', '#f472b6', '#94a3b8']
+  const shapeColor = (label?: string) => SHAPE_COLORS[Math.max(0, labelOptions.indexOf(label || '')) % SHAPE_COLORS.length]
+
+  // Media preview with normalized shape overlays (0..1 coords → %)
+  function MediaPreview({ task }: { task: TaskWithAnnotations }) {
+    const type = detectMediaType(task)
+    const url = task.payload.media_url
+    if (!url) return null
+
+    if (type === 'image') {
+      const shapes = getShapes(task)
+      return (
+        <div className="relative rounded-xl overflow-hidden border border-white/10 bg-black max-h-[420px]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={url} alt={task.payload.file_name || 'task media'} className="w-full h-auto max-h-[420px] object-contain" />
+          <div className="absolute inset-0 pointer-events-none">
+            <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+              {shapes.map((s, i) => {
+                const color = shapeColor(s.label)
+                if (s.type === 'polygon' && s.points?.length) {
+                  return (
+                    <polygon
+                      key={s.id || i}
+                      points={s.points.map((p) => `${p.x * 100},${p.y * 100}`).join(' ')}
+                      fill={color} fillOpacity="0.15" stroke={color} strokeWidth="0.4"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  )
+                }
+                if (s.points?.length) {
+                  return s.points.map((p, j) => (
+                    <circle key={`${i}-${j}`} cx={p.x * 100} cy={p.y * 100} r="1.2" fill={color} />
+                  ))
+                }
+                return null
+              })}
+            </svg>
+            {shapes.filter((s) => s.type === 'bbox' && s.bbox).map((s, i) => (
+              <div
+                key={s.id || `bb-${i}`}
+                className="absolute border-2"
+                style={{
+                  left: `${s.bbox!.x * 100}%`,
+                  top: `${s.bbox!.y * 100}%`,
+                  width: `${s.bbox!.w * 100}%`,
+                  height: `${s.bbox!.h * 100}%`,
+                  borderColor: shapeColor(s.label),
+                }}
+              >
+                <span
+                  className="absolute -top-5 left-0 text-[10px] font-bold px-1 rounded"
+                  style={{ backgroundColor: shapeColor(s.label), color: '#000' }}
+                >
+                  {s.label || 'object'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )
+    }
+
+    if (type === 'video') {
+      return (
+        <div className="space-y-1.5">
+          {task.payload.file_name && (
+            <p className="text-xs text-slate-400 flex items-center gap-1.5">
+              <Video className="w-3.5 h-3.5 text-cyan-400" /> {task.payload.file_name}
+            </p>
+          )}
+          <video src={url} controls className="w-full max-h-[380px] rounded-xl bg-black border border-white/10" />
+        </div>
+      )
+    }
+
+    if (type === 'audio') {
+      return (
+        <div className="p-5 text-center space-y-3 rounded-xl bg-black/30 border border-white/10">
+          <Music className="w-8 h-8 text-amber-400 mx-auto" />
+          <p className="text-sm text-slate-300 font-medium">{task.payload.file_name || 'Audio clip'}</p>
+          <audio src={url} controls className="w-full" />
+        </div>
+      )
+    }
+    return null
+  }
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-900 px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Link href="/dashboard" className="text-slate-400 hover:text-white flex items-center gap-1 text-sm">
-            <ArrowLeft className="w-4 h-4" /> Dashboard
+    <div className="text-slate-100">
+      {/* Compact header + export actions */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-6">
+        <div className="flex items-center gap-3 min-w-0">
+          <Link href="/dashboard" className="text-slate-400 hover:text-white flex items-center gap-1.5 text-sm shrink-0">
+            <ArrowLeft className="w-4 h-4" />
+            <span className="hidden sm:inline">Dashboard</span>
           </Link>
-          <span className="text-slate-700">|</span>
-          <h1 className="font-bold text-base">CloudBit Annot — QA Review: {project.title}</h1>
+          <span className="text-slate-700 hidden sm:inline">|</span>
+          <h1 className="font-bold text-base truncate">QA Review: {project.title}</h1>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={exportJSONL}
             disabled={approvedTasks.length === 0}
-            className="flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 disabled:opacity-40 rounded-lg text-xs font-medium transition"
+            className="flex items-center gap-1.5 px-3 py-2 bg-white/5 hover:bg-white/10 border border-white/10 disabled:opacity-40 rounded-lg text-xs font-medium transition"
           >
-            <FileJson className="w-4 h-4" />
-            JSONL
+            <FileJson className="w-4 h-4" /> JSONL
           </button>
           <button
             onClick={exportCOCO}
             disabled={approvedTasks.length === 0}
-            className="flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 disabled:opacity-40 rounded-lg text-xs font-medium transition"
+            className="flex items-center gap-1.5 px-3 py-2 bg-white/5 hover:bg-white/10 border border-white/10 disabled:opacity-40 rounded-lg text-xs font-medium transition"
           >
-            <Box className="w-4 h-4" />
-            COCO JSON
+            <Box className="w-4 h-4" /> COCO JSON
           </button>
           <button
             onClick={exportYOLO}
             disabled={approvedTasks.length === 0}
-            className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 rounded-lg text-xs font-semibold transition"
+            className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 disabled:opacity-40 rounded-lg text-xs font-semibold transition shadow-lg shadow-indigo-600/20"
           >
             <FolderDown className="w-4 h-4" />
             YOLO TXT ({approvedTasks.length})
           </button>
         </div>
-      </header>
+      </div>
 
-      <main className="max-w-5xl mx-auto p-6 space-y-6">
-        <div className="flex gap-4 text-xs">
-          <span className="px-3 py-1.5 rounded-lg bg-amber-950/50 border border-amber-800 text-amber-300">
-            Pending QA Review: <strong>{submittedTasks.length}</strong>
+      <div className="max-w-6xl mx-auto space-y-6">
+        <div className="flex flex-wrap gap-3 text-xs">
+          <span className="px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+            Pending QA: <strong>{submittedTasks.length}</strong>
           </span>
-          <span className="px-3 py-1.5 rounded-lg bg-emerald-950/50 border border-emerald-800 text-emerald-300">
-            Approved & Ready: <strong>{approvedTasks.length}</strong>
+          <span className="px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            Approved: <strong>{approvedTasks.length}</strong>
           </span>
         </div>
 
         {submittedTasks.length === 0 ? (
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-12 text-center text-slate-400 text-sm">
+          <div className="glass rounded-2xl p-12 text-center text-slate-400 text-sm">
             No tasks waiting in the QA queue right now.
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-5">
             {submittedTasks.map((task) => {
               const latestAnnotation = task.annotations?.[task.annotations.length - 1]
               const res = latestAnnotation?.result
+              const mediaType = detectMediaType(task)
+              const shapes = getShapes(task)
 
               return (
-                <div key={task.id} className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
-                  <div>
-                    <span className="text-xs uppercase text-slate-400 font-semibold">Prompt</span>
-                    <p className="text-sm text-white mt-1">{task.payload.prompt || task.payload.text}</p>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                    <div className="bg-slate-950 p-3 rounded-lg border border-slate-800">
-                      <strong className="text-indigo-400 block mb-1">Response A</strong>
-                      <p className="text-slate-300">{task.payload.response_a}</p>
+                <div key={task.id} className="glass rounded-2xl p-5 lg:p-6 space-y-4">
+                  {/* Media / prompt */}
+                  {task.payload.media_url ? (
+                    <MediaPreview task={task} />
+                  ) : (
+                    <div>
+                      <span className="text-xs uppercase text-slate-400 font-semibold flex items-center gap-1.5">
+                        <FileText className="w-3.5 h-3.5 text-indigo-400" /> Prompt
+                      </span>
+                      <p className="text-sm text-white mt-1">{task.payload.prompt || task.payload.text}</p>
                     </div>
-                    <div className="bg-slate-950 p-3 rounded-lg border border-slate-800">
-                      <strong className="text-emerald-400 block mb-1">Response B</strong>
-                      <p className="text-slate-300">{task.payload.response_b}</p>
-                    </div>
-                  </div>
+                  )}
 
-                  <div className="bg-slate-800/60 border border-slate-700 rounded-lg p-4 flex flex-wrap items-center justify-between gap-4">
-                    <div className="space-y-1 text-xs">
-                      <div>
-                        <span className="text-slate-400">Annotator Pick: </span>
-                        <strong className="text-indigo-300 uppercase">{res?.winner}</strong>
-                        <span className="mx-2 text-slate-600">|</span>
-                        <span className="text-slate-400">Score: </span>
-                        <strong>{res?.quality_score}/5</strong>
-                        <span className="mx-2 text-slate-600">|</span>
-                        <span className="text-slate-400">Time: </span>
-                        <strong>{res?.time_spent_seconds}s</strong>
+                  {/* Pairwise responses */}
+                  {(task.payload.response_a || task.payload.response_b) && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                      <div className="bg-black/30 p-3 rounded-xl border border-white/10">
+                        <strong className="text-indigo-400 block mb-1">Response A</strong>
+                        <p className="text-slate-300 whitespace-pre-wrap">{task.payload.response_a}</p>
                       </div>
-                      <p className="text-slate-300 italic">&ldquo;{res?.notes}&rdquo;</p>
+                      <div className="bg-black/30 p-3 rounded-xl border border-white/10">
+                        <strong className="text-emerald-400 block mb-1">Response B</strong>
+                        <p className="text-slate-300 whitespace-pre-wrap">{task.payload.response_b}</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Annotation summary */}
+                  <div className="bg-white/[0.03] border border-white/10 rounded-xl p-4 space-y-3">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                      {res?.winner && (
+                        <span>
+                          <span className="text-slate-400">Pick: </span>
+                          <strong className="text-indigo-300 uppercase">{res.winner}</strong>
+                        </span>
+                      )}
+                      <span>
+                        <span className="text-slate-400">Score: </span>
+                        <strong className="text-cyan-300">{res?.quality_score}/5</strong>
+                      </span>
+                      <span>
+                        <span className="text-slate-400">Time: </span>
+                        <strong className="font-mono text-slate-300">{res?.time_spent_seconds}s</strong>
+                      </span>
+                      {mediaType !== 'text' && shapes.length > 0 && (
+                        <span className="flex items-center gap-1 text-slate-400">
+                          <Tag className="w-3 h-3" /> {shapes.length} shape{shapes.length > 1 ? 's' : ''}
+                        </span>
+                      )}
                     </div>
 
-                    {latestAnnotation && (
-                      <div className="flex items-center gap-2">
+                    {(res?.labels?.length || 0) > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {res!.labels!.map((l) => (
+                          <span key={l} className="px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-[10px] font-semibold">
+                            {l}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {res?.notes && (
+                      <p className="text-xs text-slate-400 italic">&ldquo;{res.notes}&rdquo;</p>
+                    )}
+
+                    {res?.reviewer_notes && (
+                      <div className="text-xs bg-red-500/10 border border-red-500/30 rounded-lg p-2.5 text-red-300">
+                        <strong>Previous feedback: </strong>{res.reviewer_notes}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Reject feedback + actions */}
+                  {latestAnnotation && (
+                    <div className="space-y-3">
+                      <textarea
+                        rows={2}
+                        value={rejectNotes[task.id] || ''}
+                        onChange={(e) => setRejectNotes((prev) => ({ ...prev, [task.id]: e.target.value }))}
+                        placeholder="Reviewer feedback for annotator (sent back if rejected)..."
+                        className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-sm focus:outline-none focus:border-indigo-500/60 focus:ring-1 focus:ring-indigo-500/30 transition placeholder:text-slate-600"
+                      />
+                      <div className="flex items-center justify-end gap-2">
                         <button
-                          onClick={() => handleDecision(task.id, latestAnnotation.id, 'rejected')}
+                          onClick={() => handleDecision(task.id, latestAnnotation, 'rejected')}
                           disabled={updatingId === task.id}
-                          className="flex items-center gap-1 px-3 py-2 bg-red-950 hover:bg-red-900 border border-red-800 text-red-200 rounded-lg text-xs font-medium"
+                          className="flex items-center gap-1.5 px-4 py-2.5 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 rounded-lg text-xs font-semibold transition disabled:opacity-50"
                         >
                           <X className="w-4 h-4" /> Reject
                         </button>
                         <button
-                          onClick={() => handleDecision(task.id, latestAnnotation.id, 'approved')}
+                          onClick={() => handleDecision(task.id, latestAnnotation, 'approved')}
                           disabled={updatingId === task.id}
-                          className="flex items-center gap-1 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold"
+                          className="flex items-center gap-1.5 px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white rounded-lg text-xs font-semibold transition shadow-lg shadow-emerald-600/20 disabled:opacity-50"
                         >
                           <Check className="w-4 h-4" /> Approve
                         </button>
                       </div>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
               )
             })}
           </div>
         )}
-      </main>
+      </div>
     </div>
   )
 }
