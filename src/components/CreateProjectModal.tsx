@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { createClient } from '@/lib/supabase/client'
 import { ingestTaskPayloads, insertTasks } from '@/lib/dataset'
 import { useRouter } from 'next/navigation'
@@ -190,7 +191,7 @@ export default function CreateProjectModal({ orgId, userId }: { orgId?: string; 
         New Project
       </button>
 
-      {open && (
+      {open && createPortal(
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
           <div className="bg-slate-900 border border-white/10 rounded-2xl w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-5 pb-3 border-b border-white/10">
@@ -329,7 +330,8 @@ export default function CreateProjectModal({ orgId, userId }: { orgId?: string; 
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   )

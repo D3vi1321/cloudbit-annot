@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import { Repeat, X, LogOut, Lock, Mail, ShieldCheck, ListChecks, ClipboardCheck } from 'lucide-react'
@@ -95,7 +96,7 @@ export default function SwitchAccount() {
         Switch Account
       </button>
 
-      {open && (
+      {open && createPortal(
         <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
           <div className="bg-slate-900 border border-white/10 rounded-2xl w-full max-w-sm p-6">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-white/10">
@@ -192,7 +193,8 @@ export default function SwitchAccount() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   )
