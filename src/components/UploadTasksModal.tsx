@@ -52,7 +52,7 @@ export default function UploadTasksModal({ projectId, projectTitle }: { projectI
           setError(null)
           setSuccess(null)
         }}
-        className="px-3 py-1.5 text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition cursor-pointer"
+        className="px-3 py-1.5 text-xs font-medium bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg transition cursor-pointer"
       >
         <span className="flex items-center gap-1.5">
           <Plus className="w-3.5 h-3.5" />
@@ -62,8 +62,8 @@ export default function UploadTasksModal({ projectId, projectTitle }: { projectI
 
       {open && (
         <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-5 pb-3 border-b border-slate-800">
+          <div className="glass rounded-2xl w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-5 pb-3 border-b border-white/10">
               <div>
                 <h2 className="text-lg font-bold">Upload More Tasks</h2>
                 <p className="text-xs text-slate-400 mt-0.5">
@@ -76,7 +76,7 @@ export default function UploadTasksModal({ projectId, projectTitle }: { projectI
             </div>
 
             {error && (
-              <div className="mb-4 p-3 rounded bg-red-950/60 border border-red-800 text-red-300 text-sm break-words">
+              <div className="mb-4 p-3 rounded bg-red-500/10 border border-red-500/30 text-red-300 text-sm break-words">
                 {error}
               </div>
             )}
@@ -88,7 +88,7 @@ export default function UploadTasksModal({ projectId, projectTitle }: { projectI
 
             <form onSubmit={handleUpload} className="space-y-4">
               {/* Direct Media Upload Box */}
-              <div className="border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-xl p-5 text-center bg-slate-950/50 transition">
+              <div className="border-2 border-dashed border-white/20 hover:border-indigo-500/60 rounded-xl p-5 text-center bg-black/30 transition">
                 <div className="flex justify-center gap-3 text-indigo-400 mb-2">
                   <FileImage className="w-5 h-5" />
                   <Film className="w-5 h-5" />
@@ -123,22 +123,22 @@ export default function UploadTasksModal({ projectId, projectTitle }: { projectI
                   value={rawInput}
                   onChange={(e) => setRawInput(e.target.value)}
                   placeholder={`Paste image/video URLs one per line, text prompts, or JSON:\n[{"prompt": "Hello", "response_a": "Hi", "response_b": "Hey"}]`}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-xs font-mono text-slate-200"
+                  className="w-full px-3 py-2 bg-black/30 border border-white/10 rounded-lg text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500/60 transition"
                 />
               </div>
 
-              <div className="flex justify-end gap-3 pt-2 border-t border-slate-800">
+              <div className="flex justify-end gap-3 pt-2 border-t border-white/10">
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  className="px-4 py-2 text-sm bg-slate-800 hover:bg-slate-700 rounded-lg"
+                  className="px-4 py-2 text-sm bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg transition"
                 >
                   {success ? 'Done' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="px-5 py-2 text-sm bg-indigo-600 hover:bg-indigo-500 rounded-lg font-semibold disabled:opacity-50"
+                  className="px-5 py-2 text-sm bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 rounded-lg font-semibold disabled:opacity-50 shadow-lg shadow-indigo-600/20 transition"
                 >
                   {loading ? 'Uploading Tasks...' : 'Add Tasks to Project'}
                 </button>

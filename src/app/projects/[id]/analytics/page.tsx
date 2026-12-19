@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, BarChart3 } from 'lucide-react'
 import GoldTaskManager from '@/components/GoldTaskManager'
+import AppShell from '@/components/AppShell'
 import { goldMatches, type AnnotationResult, type GoldAnswer } from '@/lib/gold'
 
 interface TaskRow {
@@ -35,7 +36,7 @@ export default async function AnalyticsPage({
   // Admin-only: annotator accuracy metrics and gold-task management
   const { data: profile } = await supabase
     .from('profiles')
-    .select('role')
+    .select('role, full_name, org_id, organizations(name)')
     .eq('id', user.id)
     .single()
 
@@ -122,27 +123,38 @@ export default async function AnalyticsPage({
   const goldCount = taskRows.filter((t) => t.is_gold).length
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-900 px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Link href="/dashboard" className="text-slate-400 hover:text-white flex items-center gap-1 text-sm">
-            <ArrowLeft className="w-4 h-4" /> Dashboard
+    <AppShell
+      workspaceName={(profile?.organizations as { name?: string }[] | null)?.[0]?.name}
+      orgId={profile?.org_id}
+      role="admin"
+      userName={profile?.full_name}
+      userEmail={user.email}
+      navItems={[{ href: '/dashboard', label: 'All Projects', icon: 'dashboard' }]}
+      searchPlaceholder="Search projects..."
+    >
+      <div className="text-slate-100">
+      {/* Compact header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+        <div className="flex items-center gap-3 min-w-0">
+          <Link href="/dashboard" className="text-slate-400 hover:text-white flex items-center gap-1.5 text-sm shrink-0">
+            <ArrowLeft className="w-4 h-4" />
+            <span className="hidden sm:inline">Dashboard</span>
           </Link>
-          <span className="text-slate-700">|</span>
-          <h1 className="font-bold text-base flex items-center gap-2">
+          <span className="text-slate-700 hidden sm:inline">|</span>
+          <h1 className="font-bold text-base truncate flex items-center gap-2">
             <BarChart3 className="w-4 h-4 text-indigo-400" />
             Team Analytics — {project.title}
           </h1>
         </div>
-        <span className="text-xs px-3 py-1.5 rounded-lg bg-amber-950/50 border border-amber-800 text-amber-300">
+        <span className="text-xs px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 w-fit">
           {goldCount} gold task{goldCount === 1 ? '' : 's'} configured
         </span>
-      </header>
+      </div>
 
-      <main className="max-w-6xl mx-auto p-6 space-y-8">
+      <div className="max-w-6xl mx-auto space-y-8">
         {/* Annotator Performance Table */}
-        <section className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
-          <div className="px-6 py-4 border-b border-slate-800">
+        <section className="glass rounded-2xl overflow-hidden">
+          <div className="px-6 py-4 border-b border-white/10">
             <h2 className="font-semibold">Annotator Performance</h2>
             <p className="text-xs text-slate-400 mt-0.5">
               Accuracy is measured against gold-standard tasks only.
@@ -155,7 +167,7 @@ export default async function AnalyticsPage({
           ) : (
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-xs uppercase tracking-wider text-slate-400 border-b border-slate-800">
+                <tr className="text-left text-xs uppercase tracking-wider text-slate-400 border-b border-white/10">
                   <th className="px-6 py-3">Annotator</th>
                   <th className="px-6 py-3">Submissions</th>
                   <th className="px-6 py-3">Approved</th>
@@ -165,7 +177,7 @@ export default async function AnalyticsPage({
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.annotatorId} className="border-b border-slate-800/60 last:border-0">
+                  <tr key={r.annotatorId} className="border-b border-white/5 last:border-0 hover:bg-white/[0.02]">
                     <td className="px-6 py-3 font-medium">{r.name}</td>
                     <td className="px-6 py-3">{r.submissions}</td>
                     <td className="px-6 py-3">{r.approved}</td>
@@ -214,7 +226,8 @@ export default async function AnalyticsPage({
             isPairwise={project.task_type === 'llm_pairwise'}
           />
         </section>
-      </main>
-    </div>
+      </div>
+      </div>
+    </AppShell>
   )
 }

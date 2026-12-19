@@ -89,7 +89,7 @@ export default function SwitchAccount() {
     <>
       <button
         onClick={() => { setOpen(true); reset() }}
-        className="w-full flex items-center justify-center gap-2 px-3 py-2 mt-3 text-xs font-medium bg-slate-800/60 hover:bg-slate-800 border border-slate-700 rounded-lg transition text-slate-300 hover:text-white cursor-pointer"
+        className="w-full flex items-center justify-center gap-2 px-3 py-2 mt-3 text-xs font-medium bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg transition text-slate-300 hover:text-white cursor-pointer"
       >
         <Repeat className="w-3.5 h-3.5" />
         Switch Account
@@ -97,8 +97,8 @@ export default function SwitchAccount() {
 
       {open && (
         <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl w-full max-w-sm p-6">
-            <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-800">
+          <div className="glass rounded-2xl w-full max-w-sm p-6">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-white/10">
               <h2 className="text-base font-bold">
                 {userType ? `Sign in as ${userType.label}` : 'Switch Account'}
               </h2>
@@ -108,7 +108,7 @@ export default function SwitchAccount() {
             </div>
 
             {error && (
-              <div className="mb-3 p-2.5 rounded bg-red-950/60 border border-red-800 text-red-300 text-xs">
+              <div className="mb-3 p-2.5 rounded bg-red-500/10 border border-red-500/30 text-red-300 text-xs">
                 {error}
               </div>
             )}
@@ -123,7 +123,7 @@ export default function SwitchAccount() {
                     <button
                       key={t.role}
                       onClick={() => setUserType(t)}
-                      className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg border bg-slate-950/50 text-left transition ${COLOR_STYLES[t.color]}`}
+                      className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg border bg-black/30 text-left transition ${COLOR_STYLES[t.color]}`}
                     >
                       <t.icon className={`w-5 h-5 shrink-0 ${ICON_COLORS[t.color]}`} />
                       <span>
@@ -148,7 +148,7 @@ export default function SwitchAccount() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="Email / User ID"
-                    className="w-full pl-9 pr-3 py-2.5 bg-slate-800 border border-slate-700 rounded-lg text-sm"
+                    className="w-full pl-9 pr-3 py-2.5 bg-white/5 border border-white/10 rounded-lg text-sm focus:outline-none focus:border-indigo-500/60 transition"
                   />
                 </div>
                 <div className="relative">
@@ -159,21 +159,21 @@ export default function SwitchAccount() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Password"
-                    className="w-full pl-9 pr-3 py-2.5 bg-slate-800 border border-slate-700 rounded-lg text-sm"
+                    className="w-full pl-9 pr-3 py-2.5 bg-white/5 border border-white/10 rounded-lg text-sm focus:outline-none focus:border-indigo-500/60 transition"
                   />
                 </div>
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => { setUserType(null); setError(null); setPassword('') }}
-                    className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs font-medium transition"
+                    className="flex-1 py-2.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-xs font-medium transition"
                   >
                     Back
                   </button>
                   <button
                     type="submit"
                     disabled={loading}
-                    className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-500 rounded-lg text-xs font-semibold transition disabled:opacity-50"
+                    className="flex-1 py-2.5 bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 rounded-lg text-xs font-semibold transition disabled:opacity-50 shadow-lg shadow-indigo-600/20"
                   >
                     {loading ? 'Verifying...' : 'Login'}
                   </button>
@@ -181,11 +181,11 @@ export default function SwitchAccount() {
               </form>
             )}
 
-            <div className="mt-4 pt-3 border-t border-slate-800">
+            <div className="mt-4 pt-3 border-t border-white/10">
               <button
                 onClick={signOutToLogin}
                 disabled={loading}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs font-medium transition disabled:opacity-50"
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-xs font-medium transition disabled:opacity-50"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 Sign out to login page

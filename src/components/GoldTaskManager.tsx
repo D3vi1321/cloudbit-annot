@@ -15,11 +15,11 @@ interface GoldTask {
 }
 
 const STATUS_STYLES: Record<string, string> = {
-  pending: 'bg-slate-800 text-slate-300 border-slate-700',
-  in_progress: 'bg-blue-950 text-blue-300 border-blue-800',
-  submitted: 'bg-amber-950 text-amber-300 border-amber-800',
-  approved: 'bg-emerald-950 text-emerald-300 border-emerald-800',
-  rejected: 'bg-red-950 text-red-300 border-red-800',
+  pending: 'bg-white/5 text-slate-300 border-white/10',
+  in_progress: 'bg-blue-500/10 text-blue-300 border-blue-500/30',
+  submitted: 'bg-amber-500/10 text-amber-300 border-amber-500/30',
+  approved: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30',
+  rejected: 'bg-red-500/10 text-red-300 border-red-500/30',
 }
 
 function taskPreview(payload: Record<string, unknown>): string {
@@ -76,7 +76,7 @@ function GoldTaskCard({
   }
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+    <div className="glass rounded-xl p-4 space-y-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm text-slate-200 truncate">{taskPreview(task.payload)}</p>
@@ -102,7 +102,7 @@ function GoldTaskCard({
       </div>
 
       {isGold && (
-        <div className="space-y-3 pt-1 border-t border-slate-800">
+        <div className="space-y-3 pt-1 border-t border-white/10">
           <div>
             <label className="block text-[11px] font-medium text-slate-400 mb-1">
               Expected Labels (comma separated){labelOptions.length > 0 ? ` — options: ${labelOptions.join(', ')}` : ''}
@@ -112,7 +112,7 @@ function GoldTaskCard({
               value={labelsInput}
               onChange={(e) => setLabelsInput(e.target.value)}
               placeholder="e.g., Approved"
-              className="w-full px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-xs"
+              className="w-full px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs focus:outline-none focus:border-indigo-500/60 transition"
             />
           </div>
 
@@ -124,7 +124,7 @@ function GoldTaskCard({
               <select
                 value={winner}
                 onChange={(e) => setWinner(e.target.value)}
-                className="w-full px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-xs"
+                className="w-full px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs focus:outline-none focus:border-indigo-500/60 transition"
               >
                 <option value="">Any / not scored</option>
                 <option value="response_a">Response A</option>
@@ -139,7 +139,7 @@ function GoldTaskCard({
           <button
             onClick={handleSave}
             disabled={saving}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 disabled:opacity-50 text-black rounded-lg text-xs font-semibold transition shadow-lg shadow-amber-500/20"
           >
             {saved ? <Check className="w-3.5 h-3.5" /> : null}
             {saving ? 'Saving...' : saved ? 'Saved' : 'Save Gold Answer'}
