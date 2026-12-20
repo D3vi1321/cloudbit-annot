@@ -96,6 +96,14 @@ export default function AnnotationWorkspace({
     onScriptFlag: (d) => handleKick('flagged_script', d),
   })
 
+  // Empty queue: poll every 15s so a newly uploaded job is claimed
+  // automatically — no timer/session runs until a task exists.
+  useEffect(() => {
+    if (task || kick) return
+    const t = setInterval(() => router.refresh(), 15000)
+    return () => clearInterval(t)
+  }, [task, kick, router])
+
   // Open a task_sessions row when a task is claimed
   useEffect(() => {
     if (!task) return
@@ -281,8 +289,12 @@ export default function AnnotationWorkspace({
             <CheckCircle2 className="w-8 h-8 text-emerald-400" />
           </div>
           <h2 className="text-xl font-bold mb-1">No Jobs Available</h2>
-          <p className="text-sm text-slate-400 mb-6 max-w-sm">
-            There are no pending tasks in this project right now. Check back later or pick another project from the dashboard.
+          <p className="text-sm text-slate-400 mb-2 max-w-sm">
+            There are no pending tasks in this project right now.
+          </p>
+          <p className="text-[11px] text-slate-500 mb-6 flex items-center gap-1.5">
+            <Clock className="w-3 h-3" />
+            Checking for new jobs every 15s — timer starts only when a task is assigned.
           </p>
           <Link
             href="/dashboard"
