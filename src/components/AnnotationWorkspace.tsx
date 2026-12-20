@@ -1,11 +1,12 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, CheckCircle2, Clock, Tag } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Clock, Tag, ShieldAlert } from 'lucide-react'
 import ImageAnnotatorCanvas, { type CanvasShape, type ImageMeta } from '@/components/ImageAnnotatorCanvas'
+import { useActivityMonitor, type KickReason } from '@/hooks/useActivityMonitor'
 
 interface Project {
   id: string
@@ -48,8 +49,8 @@ export default function AnnotationWorkspace({
   const [winner, setWinner] = useState<string>('')
   const [qualityScore, setQualityScore] = useState<number>(4)
   const [notes, setNotes] = useState('')
-  const [seconds, setSeconds] = useState(0)
   const [submitting, setSubmitting] = useState(false)
+  const [kick, setKick] = useState<{ reason: KickReason; details?: string } | null>(null)
 
   // Image annotation studio state (shapes are normalized 0..1 coords)
   const [imageShapes, setImageShapes] = useState<CanvasShape[]>([])
@@ -58,12 +59,103 @@ export default function AnnotationWorkspace({
   const supabase = createClient()
   const router = useRouter()
 
-  // The workspace remounts per task (key={task.id} in the page), so all state
-  // resets automatically — this effect only runs the live timer.
+  // ---- Activity-monitored session (task_sessions) -------------------------
+  const sessionIdRef = useRef<string | null>(null)
+  const sessionDoneRef = useRef(false)
+
+  async function finalizeSession(status: string, activeSeconds: number, flagReason?: string) {
+    if (!sessionIdRef.current || sessionDoneRef.current) return
+    sessionDoneRef.current = true
+    await supabase
+      .from('task_sessions')
+      .update({
+        status,
+        flag_reason: flagReason || null,
+        active_seconds: activeSeconds,
+        ended_at: new Date().toISOString(),
+      })
+      .eq('id', sessionIdRef.current)
+  }
+
+  async function handleKick(reason: KickReason, details?: string) {
+    const secs = Math.floor(getActiveMs() / 1000)
+    if (task) {
+      await supabase.rpc('release_task', { p_task_id: task.id })
+    }
+    await finalizeSession(reason, secs, details)
+    setKick({ reason, details })
+  }
+
+  const { activeSeconds, getActiveMs } = useActivityMonitor({
+    enabled: Boolean(task) && !kick,
+    onInactivity: () => handleKick('timed_out'),
+    onScriptFlag: (d) => handleKick('flagged_script', d),
+  })
+
+  // Open a task_sessions row when a task is claimed
   useEffect(() => {
-    const timer = setInterval(() => setSeconds((s) => s + 1), 1000)
-    return () => clearInterval(timer)
-  }, [])
+    if (!task) return
+    let cancelled = false
+    sessionIdRef.current = null
+    sessionDoneRef.current = false
+
+    ;(async () => {
+      const { data } = await supabase
+        .from('task_sessions')
+        .insert({ task_id: task.id, annotator_id: annotatorId, status: 'active' })
+        .select('id')
+        .single()
+      if (!cancelled && data) sessionIdRef.current = data.id
+    })()
+
+    // Heartbeat: persist accumulated active seconds every 15s
+    const sync = setInterval(async () => {
+      if (sessionIdRef.current && !sessionDoneRef.current) {
+        await supabase
+          .from('task_sessions')
+          .update({ active_seconds: Math.floor(getActiveMs() / 1000) })
+          .eq('id', sessionIdRef.current)
+      }
+    }, 15000)
+
+    return () => {
+      cancelled = true
+      clearInterval(sync)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [task?.id])
+
+  // ---- Draft autosave (localStorage) ---------------------------------------
+  useEffect(() => {
+    if (!task) return
+    // Deferred so the restore isn't a synchronous setState-in-effect
+    const t = setTimeout(() => {
+      try {
+        const raw = localStorage.getItem(`cb-draft-${task.id}`)
+        if (!raw) return
+        const d = JSON.parse(raw)
+        if (Array.isArray(d.selectedLabels)) setSelectedLabels(d.selectedLabels)
+        if (typeof d.winner === 'string') setWinner(d.winner)
+        if (typeof d.qualityScore === 'number') setQualityScore(d.qualityScore)
+        if (typeof d.notes === 'string') setNotes(d.notes)
+        if (Array.isArray(d.imageShapes)) setImageShapes(d.imageShapes)
+      } catch {
+        /* corrupted draft — ignore */
+      }
+    }, 0)
+    return () => clearTimeout(t)
+  }, [task])
+
+  useEffect(() => {
+    if (!task) return
+    const t = setTimeout(() => {
+      localStorage.setItem(
+        `cb-draft-${task.id}`,
+        JSON.stringify({ selectedLabels, winner, qualityScore, notes, imageShapes })
+      )
+    }, 500)
+    return () => clearTimeout(t)
+  }, [task, selectedLabels, winner, qualityScore, notes, imageShapes])
 
   function toggleLabel(label: string) {
     setSelectedLabels((prev) =>
@@ -87,6 +179,8 @@ export default function AnnotationWorkspace({
         label: s.label,
       }))
 
+    const activeSecs = Math.floor(getActiveMs() / 1000)
+
     await supabase.from('annotations').insert({
       task_id: task.id,
       annotator_id: annotatorId,
@@ -98,7 +192,8 @@ export default function AnnotationWorkspace({
         winner: winner || selectedLabels.join(', '),
         quality_score: qualityScore,
         notes,
-        time_spent_seconds: seconds,
+        time_spent_seconds: activeSecs,
+        active_seconds: activeSecs,
       },
     })
 
@@ -106,6 +201,9 @@ export default function AnnotationWorkspace({
       .from('tasks')
       .update({ status: 'submitted', assigned_to: annotatorId })
       .eq('id', task.id)
+
+    await finalizeSession('submitted', activeSecs)
+    localStorage.removeItem(`cb-draft-${task.id}`)
 
     setSubmitting(false)
     router.refresh()
@@ -148,7 +246,7 @@ export default function AnnotationWorkspace({
         <div className="flex items-center gap-2 text-xs font-mono bg-white/5 border border-white/10 px-3 py-1.5 rounded-lg w-fit">
           <Clock className="w-3.5 h-3.5 text-cyan-400" />
           <span className="text-cyan-300">
-            {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
+            {String(Math.floor(activeSeconds / 60)).padStart(2, '0')}:{String(activeSeconds % 60).padStart(2, '0')}
           </span>
         </div>
       </div>
@@ -373,6 +471,38 @@ export default function AnnotationWorkspace({
               {submitting ? 'Saving...' : 'Submit Annotation & Next →'}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* Inactivity / anti-script kick modal */}
+      {kick && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="bg-slate-900 border border-white/10 rounded-2xl p-6 max-w-sm w-full space-y-4">
+            <div className="flex items-center gap-3">
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                kick.reason === 'flagged_script' ? 'bg-red-500/15 text-red-400' : 'bg-amber-500/15 text-amber-400'
+              }`}>
+                <ShieldAlert className="w-5 h-5" />
+              </div>
+              <h2 className="font-bold text-base">
+                {kick.reason === 'flagged_script' ? 'Automated Activity Detected' : 'Inactivity Detected'}
+              </h2>
+            </div>
+            <p className="text-sm text-slate-400">
+              {kick.reason === 'flagged_script'
+                ? 'Repetitive mouse movement or scripted input was detected. Your timer has been stopped and you have been removed from this task.'
+                : 'No mouse or keyboard activity for 2 minutes. Your timer has been stopped and you are being returned to your dashboard.'}
+            </p>
+            {kick.details && (
+              <p className="text-[11px] font-mono text-slate-500 bg-black/40 rounded-lg p-2 break-all">{kick.details}</p>
+            )}
+            <button
+              onClick={() => { router.push('/dashboard'); router.refresh() }}
+              className="w-full py-2.5 bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 rounded-lg text-sm font-semibold transition"
+            >
+              Return to Dashboard
+            </button>
+          </div>
         </div>
       )}
     </div>
