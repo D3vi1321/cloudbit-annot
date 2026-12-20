@@ -92,9 +92,8 @@ export default function AppShell({
     <div className="flex flex-col h-full">
       {/* Brand */}
       <div className={`flex items-center gap-2.5 px-5 pt-5 pb-4 border-b border-white/10 ${collapsed ? 'justify-center px-2 pt-4' : ''}`}>
-        <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center font-bold text-sm shadow-lg shadow-indigo-500/30 shrink-0">
-          CB
-        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo.png" alt="CloudBit" className="w-9 h-9 object-contain shrink-0" />
         {!collapsed && (
           <div className="min-w-0">
             <span className="font-bold text-sm block leading-tight truncate">CloudBit Annot</span>

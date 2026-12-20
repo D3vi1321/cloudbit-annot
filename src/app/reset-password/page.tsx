@@ -55,9 +55,8 @@ export default function ResetPasswordPage() {
       <div className="pointer-events-none absolute -bottom-40 -right-40 w-[32rem] h-[32rem] rounded-full bg-cyan-500/10 blur-[120px]" />
       <div className="relative w-full max-w-md glass rounded-2xl p-8 shadow-2xl">
         <div className="flex items-center gap-3 mb-1">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-400 flex items-center justify-center text-white font-black text-sm">
-            C
-          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.png" alt="CloudBit" className="w-10 h-10 object-contain" />
           <h1 className="text-2xl font-bold tracking-tight">CloudBit <span className="text-indigo-400">Annot</span></h1>
         </div>
         <p className="text-sm text-slate-400 mb-6">Set a new password</p>
