@@ -112,6 +112,7 @@ export default function ImageAnnotatorCanvas({
   // View transform (zoom/pan)
   const [view, setView] = useState({ scale: 1, tx: 0, ty: 0 })
   const [spaceDown, setSpaceDown] = useState(false)
+  const [imgSize, setImgSize] = useState<ImageMeta | null>(null)
 
   // Drawing drafts
   const [bboxDraft, setBboxDraft] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
@@ -223,6 +224,23 @@ export default function ImageAnnotatorCanvas({
     if (!rect) return
     zoomAt(rect.left + rect.width / 2, rect.top + rect.height / 2, factor)
   }, [zoomAt])
+
+  // Fit the whole image inside the viewport (used on load + Fit button)
+  const fitView = useCallback(() => {
+    const c = containerRef.current?.getBoundingClientRect()
+    if (!c || c.width === 0 || c.height === 0 || !imgSize) return
+    const s = Math.min(c.width / imgSize.width, c.height / imgSize.height) * 0.96
+    setView({
+      scale: s,
+      tx: (c.width - imgSize.width * s) / 2,
+      ty: (c.height - imgSize.height * s) / 2,
+    })
+  }, [imgSize])
+
+  // Auto-fit once the image natural size is known
+  useEffect(() => {
+    if (imgSize) fitView()
+  }, [imgSize, fitView])
 
   // Wheel zoom (non-passive listener so we can preventDefault)
   useEffect(() => {
@@ -528,7 +546,7 @@ export default function ImageAnnotatorCanvas({
         case 'h': case 'H': setShowOverlay((s) => !s); break
         case '+': case '=': zoomCenter(1.25); break
         case '-': case '_': zoomCenter(0.8); break
-        case '0': setView({ scale: 1, tx: 0, ty: 0 }); break
+        case '0': fitView(); break
         case 'Enter':
           if (polyDraft) closePolygon()
           else if (keypointDraft) closeKeypoints()
@@ -556,7 +574,7 @@ export default function ImageAnnotatorCanvas({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, polyDraft, keypointDraft, labels.length, undo, redo, deleteShape, zoomCenter])
+  }, [selectedId, polyDraft, keypointDraft, labels.length, undo, redo, deleteShape, zoomCenter, fitView])
 
   // -------------------------------------------------------------------------
   // Render helpers
@@ -845,7 +863,7 @@ export default function ImageAnnotatorCanvas({
         <button type="button" title="Zoom out (-)" onClick={() => zoomCenter(0.8)} className="p-2 rounded-lg text-slate-400 hover:bg-white/10 hover:text-white">
           <ZoomOut className="w-4 h-4" />
         </button>
-        <button type="button" title="Reset zoom (0)" onClick={() => setView({ scale: 1, tx: 0, ty: 0 })} className="p-2 rounded-lg text-slate-400 hover:bg-white/10 hover:text-white">
+        <button type="button" title="Fit image to screen (0)" onClick={fitView} className="p-2 rounded-lg text-slate-400 hover:bg-white/10 hover:text-white">
           <Maximize className="w-4 h-4" />
         </button>
         <button type="button" title="Toggle overlays (H)" onClick={() => setShowOverlay((s) => !s)} className={`p-2 rounded-lg transition ${showOverlay ? 'text-indigo-300 bg-indigo-500/20' : 'text-slate-400 hover:bg-white/10'}`}>
@@ -882,14 +900,14 @@ export default function ImageAnnotatorCanvas({
               src={mediaUrl}
               alt="Annotation target"
               draggable={false}
-              onLoad={(e) =>
-                onReady?.({
-                  width: (e.target as HTMLImageElement).naturalWidth,
-                  height: (e.target as HTMLImageElement).naturalHeight,
-                })
-              }
-              className="block max-w-full select-none"
-              style={{ filter: adjust.brightness !== 100 || adjust.contrast !== 100 || adjust.saturate !== 100 ? filter : undefined }}
+              onLoad={(e) => {
+                const img = e.target as HTMLImageElement
+                const meta = { width: img.naturalWidth, height: img.naturalHeight }
+                setImgSize(meta)
+                onReady?.(meta)
+              }}
+              className="block select-none"
+              style={{ width: imgSize?.width, height: imgSize?.height, filter: adjust.brightness !== 100 || adjust.contrast !== 100 || adjust.saturate !== 100 ? filter : undefined }}
             />
             {showOverlay && (
               <svg

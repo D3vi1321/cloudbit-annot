@@ -71,12 +71,19 @@ interface TaskWithAnnotations {
   annotations: Annotation[]
 }
 
-function detectMediaType(task: TaskWithAnnotations): 'image' | 'video' | 'audio' | 'text' {
+function detectMediaType(task: TaskWithAnnotations, taskType?: string): 'image' | 'video' | 'audio' | 'text' {
+  // Project modality is the authoritative signal — pasted/signed URLs often
+  // have no file extension or mime_type, which would misclassify as 'text'.
+  if (taskType === 'image_labeling') return 'image'
+  if (taskType === 'video_labeling') return 'video'
+  if (taskType === 'audio_labeling') return 'audio'
+  if (taskType === 'text_classification' || taskType === 'llm_pairwise') return 'text'
+
   const url = task.payload.media_url || ''
   const mime = task.payload.mime_type || ''
-  if (mime.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(url)) return 'video'
-  if (mime.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|flac)$/i.test(url)) return 'audio'
-  if (mime.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif|bmp)$/i.test(url)) return 'image'
+  if (mime.startsWith('video/') || /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url)) return 'video'
+  if (mime.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|flac)(\?|#|$)/i.test(url)) return 'audio'
+  if (mime.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|avif|svg)(\?|#|$)/i.test(url)) return 'image'
   return 'text'
 }
 
@@ -132,7 +139,7 @@ export default function QAQueueWorkspace({
   const approvedTasks = tasks.filter((t) => t.status === 'approved')
 
   const visibleSubmitted = submittedTasks.filter((t) => {
-    if (filterModality !== 'all' && detectMediaType(t) !== filterModality) return false
+    if (filterModality !== 'all' && detectMediaType(t, project.task_type) !== filterModality) return false
     if (filterFlags === 'flagged') {
       const s = sessionsByTask[t.id]
       if (!s?.flagged && !s?.timedOut) return false
@@ -362,7 +369,7 @@ export default function QAQueueWorkspace({
 
   // Media preview with normalized shape overlays (0..1 coords → %)
   function MediaPreview({ task }: { task: TaskWithAnnotations }) {
-    const type = detectMediaType(task)
+    const type = detectMediaType(task, project.task_type)
     const url = task.payload.media_url
     if (!url) return null
 
@@ -547,7 +554,7 @@ export default function QAQueueWorkspace({
             {visibleSubmitted.map((task) => {
               const latestAnnotation = task.annotations?.[task.annotations.length - 1]
               const res = latestAnnotation?.result
-              const mediaType = detectMediaType(task)
+              const mediaType = detectMediaType(task, project.task_type)
               const shapes = getShapes(task)
               const session = sessionsByTask[task.id]
               const isPairwise = project.task_type === 'llm_pairwise'
