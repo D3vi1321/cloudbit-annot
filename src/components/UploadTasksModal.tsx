@@ -14,6 +14,7 @@ export default function UploadTasksModal({ projectId, projectTitle }: { projectI
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
+  const [clientName, setClientName] = useState('')
 
   const supabase = createClient()
   const router = useRouter()
@@ -26,7 +27,14 @@ export default function UploadTasksModal({ projectId, projectTitle }: { projectI
 
     try {
       const taskPayloads = await ingestTaskPayloads(supabase, { projectId, files, rawInput })
-      await insertTasks(supabase, projectId, taskPayloads)
+      await insertTasks(supabase, projectId, taskPayloads, clientName.trim() || null)
+
+      await supabase.rpc('log_audit', {
+        p_action: 'tasks.appended',
+        p_entity_type: 'project',
+        p_entity_id: projectId,
+        p_metadata: { count: taskPayloads.length, client_name: clientName.trim() || null },
+      })
 
       setSuccess(`${taskPayloads.length} new task(s) added to "${projectTitle}".`)
       setFiles(null)
@@ -88,6 +96,20 @@ export default function UploadTasksModal({ projectId, projectTitle }: { projectI
             )}
 
             <form onSubmit={handleUpload} className="space-y-4">
+              {/* Optional client provenance */}
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">
+                  Client Name <span className="text-slate-600">(optional — stamped on these tasks for billing/audit)</span>
+                </label>
+                <input
+                  type="text"
+                  value={clientName}
+                  onChange={(e) => setClientName(e.target.value)}
+                  placeholder="e.g., Acme Corp"
+                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-sm focus:outline-none focus:border-indigo-500/60 transition placeholder:text-slate-600"
+                />
+              </div>
+
               {/* Direct Media Upload Box */}
               <div className="border-2 border-dashed border-white/20 hover:border-indigo-500/60 rounded-xl p-5 text-center bg-black/30 transition">
                 <div className="flex justify-center gap-3 text-indigo-400 mb-2">

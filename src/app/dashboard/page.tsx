@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import AppShell, { type NavItem } from '@/components/AppShell'
 import ProjectGrid from '@/components/ProjectGrid'
 import CreateProjectModal from '@/components/CreateProjectModal'
+import TeamManagementModal from '@/components/TeamManagementModal'
 import { FolderKanban } from 'lucide-react'
 
 export default async function DashboardPage() {
@@ -53,7 +54,21 @@ export default async function DashboardPage() {
         .order('created_at', { ascending: false })
     : { data: [] }
 
-  const projectList = projects || []
+  let projectList = projects || []
+
+  // Annotators only see projects they're assigned to. A project with zero
+  // assignment rows is unrestricted (open to the whole workspace).
+  if (role === 'annotator' && projectList.length > 0) {
+    const projectIds = projectList.map((p) => p.id)
+    const [{ data: myAssignments }, { data: allAssignments }] = await Promise.all([
+      supabase.from('project_assignments').select('project_id').eq('user_id', user.id),
+      supabase.from('project_assignments').select('project_id').in('project_id', projectIds),
+    ])
+    const mine = new Set((myAssignments || []).map((a) => a.project_id))
+    const restricted = new Set((allAssignments || []).map((a) => a.project_id))
+    projectList = projectList.filter((p) => !restricted.has(p.id) || mine.has(p.id))
+  }
+
   const firstProjectId = projectList[0]?.id
 
   // Badges for nav
@@ -113,7 +128,10 @@ export default async function DashboardPage() {
             <p className="text-sm text-slate-400">{subheading}</p>
           </div>
           {role === 'admin' && (
-            <CreateProjectModal orgId={profile?.org_id} userId={user.id} />
+            <div className="flex items-center gap-2">
+              <TeamManagementModal orgId={profile?.org_id} />
+              <CreateProjectModal orgId={profile?.org_id} userId={user.id} />
+            </div>
           )}
         </div>
 

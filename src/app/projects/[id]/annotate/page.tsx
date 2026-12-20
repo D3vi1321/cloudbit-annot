@@ -55,6 +55,9 @@ export default async function AnnotatePage({
 
     if (!claimError) {
       currentTask = (claimed as typeof currentTask) || null
+    } else if (/not authorized|not assigned/i.test(claimError.message)) {
+      // Assignment/RBAC denial — do NOT fall back to the unguarded update path
+      currentTask = null
     } else {
       const { data: candidates } = await supabase
         .from('tasks')

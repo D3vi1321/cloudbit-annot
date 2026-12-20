@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import CreateProjectModal from '@/components/CreateProjectModal'
 import UploadTasksModal from '@/components/UploadTasksModal'
+import TeamAssignmentModal from '@/components/TeamAssignmentModal'
 import { BarChart3, Sparkles } from 'lucide-react'
 
 export interface GridProject {
@@ -195,6 +196,7 @@ export default function ProjectGrid({
                     Manage & Export
                   </Link>
                   <UploadTasksModal projectId={project.id} projectTitle={project.title} />
+                  <TeamAssignmentModal projectId={project.id} projectTitle={project.title} orgId={orgId} />
                   <Link
                     href={`/projects/${project.id}/analytics`}
                     title="Team Analytics"

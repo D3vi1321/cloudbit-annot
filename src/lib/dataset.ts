@@ -76,12 +76,14 @@ export async function ingestTaskPayloads(
 export async function insertTasks(
   supabase: SupabaseClient,
   projectId: string,
-  taskPayloads: Record<string, unknown>[]
+  taskPayloads: Record<string, unknown>[],
+  clientName?: string | null
 ): Promise<void> {
   const taskRows = taskPayloads.map((payload) => ({
     project_id: projectId,
     payload,
     status: 'pending',
+    client_name: clientName || null,
   }))
 
   const { error: tasksError } = await supabase.from('tasks').insert(taskRows)
