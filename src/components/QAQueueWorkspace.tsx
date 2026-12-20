@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Check, X, FileJson, Box, FolderDown, Video, Music, FileText, Tag } from 'lucide-react'
+import { ArrowLeft, Check, X, FileJson, Box, FolderDown, Video, Music, FileText, Tag, Flag, Pencil, Crown } from 'lucide-react'
+import { goldMatches } from '@/lib/gold'
 
 interface CanvasPoint {
   x: number
@@ -32,6 +33,8 @@ interface LegacyBox {
 
 interface Annotation {
   id: string
+  annotator_id?: string
+  reviewer_id?: string | null
   result: {
     labels?: string[]
     winner?: string
@@ -42,12 +45,20 @@ interface Annotation {
     bounding_boxes?: LegacyBox[]
     image?: { width: number; height: number }
     reviewer_notes?: string
+    qa_edit?: {
+      original_result: Record<string, unknown>
+      edited_by: string
+      edited_at: string
+    }
   }
 }
 
 interface TaskWithAnnotations {
   id: string
   status: string
+  client_name?: string | null
+  is_gold?: boolean | null
+  gold_answer?: { labels?: string[]; winner?: string } | null
   payload: {
     prompt?: string
     response_a?: string
@@ -81,30 +92,80 @@ function getShapes(task: TaskWithAnnotations): CanvasShape[] {
   }))
 }
 
+export interface TaskSessionInfo {
+  activeSeconds: number
+  flagged: boolean
+  timedOut: boolean
+  flagReason: string | null
+}
+
 export default function QAQueueWorkspace({
   project,
   tasks,
   reviewerId,
+  sessionsByTask = {},
 }: {
   project: { id: string; title: string; task_type?: string; label_options?: string[] }
   tasks: TaskWithAnnotations[]
   reviewerId: string
+  sessionsByTask?: Record<string, TaskSessionInfo>
 }) {
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   const [rejectNotes, setRejectNotes] = useState<Record<string, string>>({})
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editDraft, setEditDraft] = useState<Record<string, { labels: string[]; winner: string; score: number; notes: string }>>({})
+  const [filterModality, setFilterModality] = useState<'all' | 'image' | 'video' | 'audio' | 'text'>('all')
+  const [filterFlags, setFilterFlags] = useState<'all' | 'flagged' | 'gold'>('all')
   const supabase = createClient()
   const router = useRouter()
+
+  function audit(action: string, entityType: string, entityId: string, metadata?: Record<string, unknown>) {
+    void supabase.rpc('log_audit', {
+      p_action: action,
+      p_entity_type: entityType,
+      p_entity_id: entityId,
+      p_metadata: { project_id: project.id, ...metadata },
+    })
+  }
 
   const submittedTasks = tasks.filter((t) => t.status === 'submitted')
   const approvedTasks = tasks.filter((t) => t.status === 'approved')
 
-  async function handleDecision(taskId: string, annotation: Annotation, decision: 'approved' | 'rejected') {
+  const visibleSubmitted = submittedTasks.filter((t) => {
+    if (filterModality !== 'all' && detectMediaType(t) !== filterModality) return false
+    if (filterFlags === 'flagged') {
+      const s = sessionsByTask[t.id]
+      if (!s?.flagged && !s?.timedOut) return false
+    }
+    if (filterFlags === 'gold' && !t.is_gold) return false
+    return true
+  })
+
+  async function handleDecision(
+    taskId: string,
+    annotation: Annotation,
+    decision: 'approved' | 'rejected',
+    editedResult?: Annotation['result']
+  ) {
     setUpdatingId(taskId)
 
     const feedback = rejectNotes[taskId]?.trim() || ''
-    const result = decision === 'rejected' && feedback
+    let result = decision === 'rejected' && feedback
       ? { ...(annotation.result || {}), reviewer_notes: feedback }
       : annotation.result
+
+    // Edit & Approve: store the reviewer's corrected result plus an audit
+    // snapshot of the annotator's original submission.
+    if (editedResult) {
+      result = {
+        ...editedResult,
+        qa_edit: {
+          original_result: annotation.result || {},
+          edited_by: reviewerId,
+          edited_at: new Date().toISOString(),
+        },
+      }
+    }
 
     await supabase
       .from('annotations')
@@ -118,8 +179,43 @@ export default function QAQueueWorkspace({
       .update({ status: nextTaskStatus })
       .eq('id', taskId)
 
+    audit(decision === 'approved' ? 'qa_approve' : 'qa_reject', 'task', taskId, {
+      edited: Boolean(editedResult),
+      has_feedback: Boolean(feedback),
+    })
+
+    setEditingId(null)
     setUpdatingId(null)
     router.refresh()
+  }
+
+  function startEditing(task: TaskWithAnnotations) {
+    const res = task.annotations?.[task.annotations.length - 1]?.result || {}
+    setEditDraft((prev) => ({
+      ...prev,
+      [task.id]: {
+        labels: res.labels || [],
+        winner: res.winner || '',
+        score: res.quality_score ?? 3,
+        notes: res.notes || '',
+      },
+    }))
+    setEditingId(task.id)
+  }
+
+  function approveEdited(taskId: string, annotation: Annotation) {
+    const d = editDraft[taskId]
+    if (!d) return
+    const base = { ...(annotation.result || {}) }
+    delete base.reviewer_notes
+    const edited: Annotation['result'] = {
+      ...base,
+      labels: d.labels,
+      winner: d.winner || undefined,
+      quality_score: d.score,
+      notes: d.notes,
+    }
+    void handleDecision(taskId, annotation, 'approved', edited)
   }
 
   const slug = project.title.toLowerCase().replace(/\s+/g, '-')
@@ -136,16 +232,29 @@ export default function QAQueueWorkspace({
     URL.revokeObjectURL(url)
   }
 
-  // 1. CloudBit JSONL — full metadata, attributes, normalized shapes
+  // 1. CloudBit JSONL — full metadata + provenance (client, annotator,
+  //    reviewer, verified active seconds) for billing/export auditing
   function exportJSONL() {
-    const lines = approvedTasks.map((t) =>
-      JSON.stringify({
+    const lines = approvedTasks.map((t) => {
+      const ann = t.annotations?.[t.annotations.length - 1]
+      const res = ann?.result || {}
+      const session = sessionsByTask[t.id]
+      return JSON.stringify({
         task_id: t.id,
+        client_name: t.client_name || null,
+        is_gold: Boolean(t.is_gold),
         input: t.payload,
-        annotation: t.annotations?.[0]?.result || {},
+        annotation: res,
+        provenance: {
+          annotator_id: ann?.annotator_id || null,
+          reviewer_id: ann?.reviewer_id || null,
+          active_seconds: session?.activeSeconds ?? res.time_spent_seconds ?? null,
+          qa_edited: Boolean(res.qa_edit),
+        },
       })
-    )
+    })
     downloadBlob(lines.join('\n'), `${slug}-approved.jsonl`, 'application/jsonl')
+    audit('export_jsonl', 'project', project.id, { rows: approvedTasks.length, format: 'jsonl' })
   }
 
   // 2. COCO JSON — standard detection/segmentation schema
@@ -214,6 +323,7 @@ export default function QAQueueWorkspace({
     })
 
     downloadBlob(JSON.stringify(coco, null, 2), `${slug}-coco.json`, 'application/json')
+    audit('export_coco', 'project', project.id, { images: coco.images.length, format: 'coco' })
   }
 
   // 3. YOLO TXT — one file per image: `class_id cx cy w h` (bbox),
@@ -244,6 +354,7 @@ export default function QAQueueWorkspace({
       downloadBlob(lines, `${slug}-${fileName}.txt`, 'text/plain')
       await new Promise((r) => setTimeout(r, 300)) // avoid browser blocking multi-download
     }
+    audit('export_yolo', 'project', project.id, { rows: approvedTasks.length, format: 'yolo' })
   }
 
   const SHAPE_COLORS = ['#818cf8', '#34d399', '#fbbf24', '#f87171', '#22d3ee', '#a78bfa', '#fb923c', '#f472b6', '#94a3b8']
@@ -384,20 +495,96 @@ export default function QAQueueWorkspace({
           </span>
         </div>
 
-        {submittedTasks.length === 0 ? (
+        {/* Queue filters */}
+        {submittedTasks.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold">Filters:</span>
+            {(['all', 'image', 'video', 'audio', 'text'] as const).map((m) => (
+              <button
+                key={m}
+                onClick={() => setFilterModality(m)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition capitalize ${
+                  filterModality === m
+                    ? 'bg-indigo-500/20 border-indigo-500/50 text-indigo-200'
+                    : 'bg-white/5 border-white/10 text-slate-400 hover:border-white/20'
+                }`}
+              >
+                {m}
+              </button>
+            ))}
+            <span className="w-px h-4 bg-white/10 mx-1" />
+            {([
+              { k: 'all', label: 'All' },
+              { k: 'flagged', label: 'Flagged' },
+              { k: 'gold', label: 'Gold' },
+            ] as const).map((f) => (
+              <button
+                key={f.k}
+                onClick={() => setFilterFlags(f.k)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${
+                  filterFlags === f.k
+                    ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
+                    : 'bg-white/5 border-white/10 text-slate-400 hover:border-white/20'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+            <span className="text-[11px] text-slate-500 ml-auto">
+              Showing {visibleSubmitted.length} of {submittedTasks.length}
+            </span>
+          </div>
+        )}
+
+        {visibleSubmitted.length === 0 ? (
           <div className="bg-slate-900 border border-white/10 rounded-2xl p-12 text-center text-slate-400 text-sm">
-            No tasks waiting in the QA queue right now.
+            {submittedTasks.length === 0
+              ? 'No tasks waiting in the QA queue right now.'
+              : 'No tasks match the current filters.'}
           </div>
         ) : (
           <div className="space-y-5">
-            {submittedTasks.map((task) => {
+            {visibleSubmitted.map((task) => {
               const latestAnnotation = task.annotations?.[task.annotations.length - 1]
               const res = latestAnnotation?.result
               const mediaType = detectMediaType(task)
               const shapes = getShapes(task)
+              const session = sessionsByTask[task.id]
+              const isPairwise = project.task_type === 'llm_pairwise'
+              const goldPass = task.is_gold && task.gold_answer ? goldMatches(res, task.gold_answer) : null
+              const draft = editDraft[task.id]
 
               return (
                 <div key={task.id} className="bg-slate-900 border border-white/10 rounded-2xl p-5 lg:p-6 space-y-4">
+                  {/* Integrity + quality badges */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {task.is_gold && (
+                      <span className={`px-2 py-1 rounded-full text-[10px] font-bold border flex items-center gap-1 ${goldPass ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-red-500/10 border-red-500/30 text-red-300'}`}>
+                        <Crown className="w-3 h-3" />
+                        GOLD {goldPass ? 'PASS' : 'FAIL'}
+                      </span>
+                    )}
+                    {session?.flagged && (
+                      <span className="px-2 py-1 rounded-full text-[10px] font-bold border bg-red-500/10 border-red-500/30 text-red-300 flex items-center gap-1">
+                        <Flag className="w-3 h-3" /> SCRIPT FLAG{session.flagReason ? `: ${session.flagReason.slice(0, 40)}` : ''}
+                      </span>
+                    )}
+                    {session?.timedOut && !session.flagged && (
+                      <span className="px-2 py-1 rounded-full text-[10px] font-bold border bg-amber-500/10 border-amber-500/30 text-amber-300 flex items-center gap-1">
+                        <Flag className="w-3 h-3" /> INACTIVITY KICK
+                      </span>
+                    )}
+                    {(task.annotations?.length || 0) > 1 && (
+                      <span className="px-2 py-1 rounded-full text-[10px] font-semibold border bg-cyan-500/10 border-cyan-500/30 text-cyan-300">
+                        IAA: {task.annotations!.length} submissions
+                      </span>
+                    )}
+                    {session && session.activeSeconds > 0 && (
+                      <span className="px-2 py-1 rounded-full text-[10px] font-semibold border bg-white/5 border-white/10 text-slate-400 font-mono">
+                        {Math.floor(session.activeSeconds / 60)}m {session.activeSeconds % 60}s active
+                      </span>
+                    )}
+                  </div>
                   {/* Media / prompt */}
                   {task.payload.media_url ? (
                     <MediaPreview task={task} />
@@ -479,7 +666,113 @@ export default function QAQueueWorkspace({
                         placeholder="Reviewer feedback for annotator (sent back if rejected)..."
                         className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-sm focus:outline-none focus:border-indigo-500/60 focus:ring-1 focus:ring-indigo-500/30 transition placeholder:text-slate-600"
                       />
+                      {/* Edit & Approve panel */}
+                      {editingId === task.id && draft && latestAnnotation && (
+                        <div className="bg-indigo-500/[0.06] border border-indigo-500/25 rounded-xl p-4 space-y-3">
+                          <p className="text-xs font-semibold text-indigo-300 flex items-center gap-1.5">
+                            <Pencil className="w-3.5 h-3.5" /> QA Override — fix mistakes before approving
+                          </p>
+
+                          {!isPairwise && (
+                            <div>
+                              <p className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-1.5">Labels</p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {labelOptions.map((l) => {
+                                  const active = draft.labels.includes(l)
+                                  return (
+                                    <button
+                                      key={l}
+                                      type="button"
+                                      onClick={() =>
+                                        setEditDraft((prev) => ({
+                                          ...prev,
+                                          [task.id]: {
+                                            ...prev[task.id],
+                                            labels: active
+                                              ? prev[task.id].labels.filter((x) => x !== l)
+                                              : [...prev[task.id].labels, l],
+                                          },
+                                        }))
+                                      }
+                                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${
+                                        active
+                                          ? 'bg-indigo-500/20 border-indigo-500/50 text-indigo-200'
+                                          : 'bg-white/5 border-white/10 text-slate-400 hover:border-white/20'
+                                      }`}
+                                    >
+                                      {l}
+                                    </button>
+                                  )
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {isPairwise && (
+                            <div>
+                              <p className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-1.5">Winner</p>
+                              <div className="flex gap-1.5">
+                                {['A', 'B', 'tie'].map((w) => (
+                                  <button
+                                    key={w}
+                                    type="button"
+                                    onClick={() =>
+                                      setEditDraft((prev) => ({ ...prev, [task.id]: { ...prev[task.id], winner: w } }))
+                                    }
+                                    className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
+                                      draft.winner === w
+                                        ? 'bg-indigo-500/20 border-indigo-500/50 text-indigo-200'
+                                        : 'bg-white/5 border-white/10 text-slate-400 hover:border-white/20'
+                                    }`}
+                                  >
+                                    {w === 'tie' ? 'Tie' : `Response ${w}`}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-2 gap-3">
+                            <div>
+                              <p className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-1.5">Quality Score</p>
+                              <select
+                                value={draft.score}
+                                onChange={(e) =>
+                                  setEditDraft((prev) => ({ ...prev, [task.id]: { ...prev[task.id], score: Number(e.target.value) } }))
+                                }
+                                className="w-full px-2.5 py-1.5 bg-black/40 border border-white/10 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500/50"
+                              >
+                                {[1, 2, 3, 4, 5].map((n) => (
+                                  <option key={n} value={n}>{n}/5</option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <p className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-1.5">Notes</p>
+                              <input
+                                type="text"
+                                value={draft.notes}
+                                onChange={(e) =>
+                                  setEditDraft((prev) => ({ ...prev, [task.id]: { ...prev[task.id], notes: e.target.value } }))
+                                }
+                                className="w-full px-2.5 py-1.5 bg-black/40 border border-white/10 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500/50"
+                                placeholder="Annotator notes..."
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
                       <div className="flex items-center justify-end gap-2">
+                        {latestAnnotation && editingId !== task.id && (
+                          <button
+                            onClick={() => startEditing(task)}
+                            disabled={updatingId === task.id}
+                            className="flex items-center gap-1.5 px-3 py-2.5 bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 rounded-lg text-xs font-semibold transition disabled:opacity-50"
+                          >
+                            <Pencil className="w-3.5 h-3.5" /> Edit
+                          </button>
+                        )}
                         <button
                           onClick={() => handleDecision(task.id, latestAnnotation, 'rejected')}
                           disabled={updatingId === task.id}
@@ -487,13 +780,23 @@ export default function QAQueueWorkspace({
                         >
                           <X className="w-4 h-4" /> Reject
                         </button>
-                        <button
-                          onClick={() => handleDecision(task.id, latestAnnotation, 'approved')}
-                          disabled={updatingId === task.id}
-                          className="flex items-center gap-1.5 px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white rounded-lg text-xs font-semibold transition shadow-lg shadow-emerald-600/20 disabled:opacity-50"
-                        >
-                          <Check className="w-4 h-4" /> Approve
-                        </button>
+                        {editingId === task.id && draft && latestAnnotation ? (
+                          <button
+                            onClick={() => approveEdited(task.id, latestAnnotation)}
+                            disabled={updatingId === task.id}
+                            className="flex items-center gap-1.5 px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white rounded-lg text-xs font-semibold transition shadow-lg shadow-indigo-600/20 disabled:opacity-50"
+                          >
+                            <Check className="w-4 h-4" /> Approve Edited
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => handleDecision(task.id, latestAnnotation, 'approved')}
+                            disabled={updatingId === task.id}
+                            className="flex items-center gap-1.5 px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white rounded-lg text-xs font-semibold transition shadow-lg shadow-emerald-600/20 disabled:opacity-50"
+                          >
+                            <Check className="w-4 h-4" /> Approve
+                          </button>
+                        )}
                       </div>
                     </div>
                   )}
