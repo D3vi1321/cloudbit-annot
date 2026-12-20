@@ -286,8 +286,8 @@ export default function AnnotationWorkspace({
         {project.instructions}
       </div>
 
-      {/* Per-annotator output & quality */}
-      <AnnotatorStatsBar stats={teamStats} />
+      {/* Own output & quality only — annotators never see teammates' stats */}
+      <AnnotatorStatsBar stats={teamStats} label="My Output" />
 
       {/* Main Content */}
       {!task ? (

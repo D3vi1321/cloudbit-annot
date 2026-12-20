@@ -14,7 +14,7 @@ interface SessionRow {
 interface AnnotationRow {
   task_id: string
   annotator_id: string
-  result: AnnotationResult
+  result: AnnotationResult & { reviewer_notes?: string }
 }
 
 interface TaskRow {
@@ -85,9 +85,12 @@ export default async function WorkforcePage() {
 
   interface Agg {
     activeSeconds: number
+    approvedSeconds: number
+    otherSeconds: number
     flagged: number
     timedOut: number
     submissions: number
+    rework: number
     goldAttempted: number
     goldCorrect: number
     approved: number
@@ -97,13 +100,19 @@ export default async function WorkforcePage() {
 
   const agg = new Map<string, Agg>()
   const blank = (): Agg => ({
-    activeSeconds: 0, flagged: 0, timedOut: 0, submissions: 0,
+    activeSeconds: 0, approvedSeconds: 0, otherSeconds: 0,
+    flagged: 0, timedOut: 0, submissions: 0, rework: 0,
     goldAttempted: 0, goldCorrect: 0, approved: 0, ahtTotal: 0, ahtSamples: 0,
   })
 
   for (const s of sessions) {
     const a = agg.get(s.annotator_id) || blank()
-    a.activeSeconds += s.active_seconds || 0
+    const secs = s.active_seconds || 0
+    a.activeSeconds += secs
+    // Billable time = sessions on tasks that reached 'approved'.
+    // Rejected/rework/pending time is tracked separately and never paid.
+    if (taskById.get(s.task_id)?.status === 'approved') a.approvedSeconds += secs
+    else a.otherSeconds += secs
     if (s.status === 'flagged_script') a.flagged += 1
     if (s.status === 'timed_out') a.timedOut += 1
     agg.set(s.annotator_id, a)
@@ -112,6 +121,7 @@ export default async function WorkforcePage() {
   for (const ann of annotations) {
     const a = agg.get(ann.annotator_id) || blank()
     a.submissions += 1
+    if (ann.result?.reviewer_notes) a.rework += 1
     const task = taskById.get(ann.task_id)
     if (task?.is_gold && task.gold_answer) {
       a.goldAttempted += 1
@@ -152,12 +162,15 @@ export default async function WorkforcePage() {
   const totals = rows.reduce(
     (acc, r) => ({
       active: acc.active + r.activeSeconds,
+      approvedTime: acc.approvedTime + r.approvedSeconds,
+      otherTime: acc.otherTime + r.otherSeconds,
       submissions: acc.submissions + r.submissions,
       approved: acc.approved + r.approved,
       flagged: acc.flagged + r.flagged,
       timedOut: acc.timedOut + r.timedOut,
+      rework: acc.rework + r.rework,
     }),
-    { active: 0, submissions: 0, approved: 0, flagged: 0, timedOut: 0 }
+    { active: 0, approvedTime: 0, otherTime: 0, submissions: 0, approved: 0, flagged: 0, timedOut: 0, rework: 0 }
   )
 
   const taskStatusCounts = tasks.reduce<Record<string, number>>((acc, t) => {
@@ -190,13 +203,14 @@ export default async function WorkforcePage() {
         </div>
 
         {/* Org totals */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-8">
+        <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-8">
           {[
-            { label: 'Billable Hours', value: fmt(totals.active), icon: Clock, tone: 'text-cyan-300' },
-            { label: 'Submissions', value: totals.submissions, icon: CheckCircle2, tone: 'text-emerald-300' },
+            { label: 'Billable (Approved)', value: fmt(totals.approvedTime), icon: Clock, tone: 'text-emerald-300' },
+            { label: 'Non-Billable', value: fmt(totals.otherTime), icon: Clock, tone: 'text-slate-400' },
+            { label: 'Submissions', value: totals.submissions, icon: CheckCircle2, tone: 'text-cyan-300' },
             { label: 'Approved', value: totals.approved, icon: CheckCircle2, tone: 'text-indigo-300' },
+            { label: 'Rework', value: totals.rework, icon: AlertTriangle, tone: 'text-amber-300' },
             { label: 'Script Flags', value: totals.flagged, icon: Flag, tone: 'text-red-300' },
-            { label: 'Inactivity Kicks', value: totals.timedOut, icon: AlertTriangle, tone: 'text-amber-300' },
           ].map((k) => (
             <div key={k.label} className="bg-slate-900 border border-white/10 rounded-2xl p-4">
               <k.icon className={`w-4 h-4 ${k.tone} mb-2`} />
@@ -220,7 +234,8 @@ export default async function WorkforcePage() {
           <div className="px-6 py-4 border-b border-white/10">
             <h2 className="font-semibold">Annotator Breakdown</h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Active time comes from verified task_sessions (visible-tab only). Flags come from the
+              Active time comes from verified task_sessions (visible-tab only). <strong>Billable Time</strong> counts
+              only sessions on QA-approved tasks — rejected/rework time is non-billable. Flags come from the
               inactivity and anti-script detectors.
             </p>
           </div>
@@ -233,9 +248,11 @@ export default async function WorkforcePage() {
                   <tr className="text-left text-xs uppercase tracking-wider text-slate-400 border-b border-white/10">
                     <th className="px-6 py-3">Annotator</th>
                     <th className="px-6 py-3">Status</th>
-                    <th className="px-6 py-3">Active Time</th>
+                    <th className="px-6 py-3">Billable Time</th>
+                    <th className="px-6 py-3">Other Time</th>
                     <th className="px-6 py-3">Submissions</th>
                     <th className="px-6 py-3">Approved</th>
+                    <th className="px-6 py-3">Rework</th>
                     <th className="px-6 py-3">Approval Rate</th>
                     <th className="px-6 py-3">Gold Accuracy</th>
                     <th className="px-6 py-3">AHT</th>
@@ -251,9 +268,19 @@ export default async function WorkforcePage() {
                           {r.active ? 'Active' : 'Deactivated'}
                         </span>
                       </td>
-                      <td className="px-6 py-3 font-mono text-slate-300">{fmt(r.activeSeconds)}</td>
+                      <td className="px-6 py-3 font-mono text-emerald-300">{fmt(r.approvedSeconds)}</td>
+                      <td className="px-6 py-3 font-mono text-slate-400">{fmt(r.otherSeconds)}</td>
                       <td className="px-6 py-3">{r.submissions}</td>
                       <td className="px-6 py-3">{r.approved}</td>
+                      <td className="px-6 py-3">
+                        {r.rework > 0 ? (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 font-semibold">
+                            {r.rework}
+                          </span>
+                        ) : (
+                          <span className="text-slate-600">—</span>
+                        )}
+                      </td>
                       <td className="px-6 py-3">
                         {r.approvalRate === null ? '—' : `${Math.round(r.approvalRate * 100)}%`}
                       </td>

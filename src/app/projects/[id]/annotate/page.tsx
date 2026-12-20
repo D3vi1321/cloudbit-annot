@@ -116,7 +116,8 @@ export default async function AnnotatePage({
         task={currentTask}
         annotatorId={user.id}
         priorFeedback={priorFeedback}
-        teamStats={teamStats}
+        // Annotators only ever see their OWN output — never teammates'.
+        teamStats={teamStats.filter((s) => s.annotatorId === user.id)}
       />
     </AppShell>
   )

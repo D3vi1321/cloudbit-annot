@@ -143,6 +143,18 @@ export default function QAQueueWorkspace({
   const submittedTasks = tasks.filter((t) => t.status === 'submitted')
   const approvedTasks = tasks.filter((t) => t.status === 'approved')
 
+  // Annotator quality lookup for reviewer context on each card
+  const statByAnnotator = new Map(teamStats.map((s) => [s.annotatorId, s]))
+  function annotatorQuality(s: AnnotatorStat): { pct: number; basis: string } | null {
+    if (s.goldAttempted > 0) {
+      return { pct: Math.round((s.goldCorrect / s.goldAttempted) * 100), basis: `gold ${s.goldCorrect}/${s.goldAttempted}` }
+    }
+    if (s.submissions > 0) {
+      return { pct: Math.round((s.approved / s.submissions) * 100), basis: `${s.approved}/${s.submissions} approved` }
+    }
+    return null
+  }
+
   const visibleSubmitted = submittedTasks.filter((t) => {
     if (filterModality !== 'all' && detectMediaType(t, project.task_type) !== filterModality) return false
     if (filterFlags === 'flagged') {
@@ -601,6 +613,10 @@ export default function QAQueueWorkspace({
               const mediaType = detectMediaType(task, project.task_type)
               const shapes = getShapes(task)
               const session = sessionsByTask[task.id]
+              const annStat = latestAnnotation?.annotator_id
+                ? statByAnnotator.get(latestAnnotation.annotator_id)
+                : undefined
+              const annQuality = annStat ? annotatorQuality(annStat) : null
               const isPairwise = project.task_type === 'llm_pairwise'
               const goldPass = task.is_gold && task.gold_answer ? goldMatches(res, task.gold_answer) : null
               const draft = editDraft[task.id]
@@ -682,6 +698,20 @@ export default function QAQueueWorkspace({
                       {mediaType !== 'text' && shapes.length > 0 && (
                         <span className="flex items-center gap-1 text-slate-400">
                           <Tag className="w-3 h-3" /> {shapes.length} shape{shapes.length > 1 ? 's' : ''}
+                        </span>
+                      )}
+                      {annStat && annQuality && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            annQuality.pct >= 80
+                              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                              : annQuality.pct >= 50
+                              ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                              : 'bg-red-500/10 border-red-500/30 text-red-300'
+                          }`}
+                          title={`${annStat.name} — ${annQuality.basis}`}
+                        >
+                          {annStat.name}: {annQuality.pct}% quality
                         </span>
                       )}
                     </div>

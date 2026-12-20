@@ -2,7 +2,7 @@ import { Users, Star, CheckCircle2, RotateCcw, Crown } from 'lucide-react'
 import type { AnnotatorStat } from '@/lib/annotatorStats'
 
 /** Compact per-annotator quality strip shown at the top of project workspaces. */
-export default function AnnotatorStatsBar({ stats }: { stats: AnnotatorStat[] }) {
+export default function AnnotatorStatsBar({ stats, label = 'Annotator Output' }: { stats: AnnotatorStat[]; label?: string }) {
   if (!stats.length) return null
 
   return (
@@ -10,7 +10,7 @@ export default function AnnotatorStatsBar({ stats }: { stats: AnnotatorStat[] })
       <div className="flex items-center gap-2 mb-2.5">
         <Users className="w-3.5 h-3.5 text-indigo-400" />
         <span className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold">
-          Annotator Output — {stats.length} member{stats.length === 1 ? '' : 's'}
+          {label} — {stats.length} member{stats.length === 1 ? '' : 's'}
         </span>
       </div>
       <div className="flex gap-2 overflow-x-auto pb-1">
