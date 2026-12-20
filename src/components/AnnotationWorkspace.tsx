@@ -7,6 +7,8 @@ import Link from 'next/link'
 import { ArrowLeft, CheckCircle2, Clock, Tag, ShieldAlert } from 'lucide-react'
 import ImageAnnotatorCanvas, { type CanvasShape, type ImageMeta } from '@/components/ImageAnnotatorCanvas'
 import { useActivityMonitor, type KickReason } from '@/hooks/useActivityMonitor'
+import AnnotatorStatsBar from '@/components/AnnotatorStatsBar'
+import type { AnnotatorStat } from '@/lib/annotatorStats'
 
 interface Project {
   id: string
@@ -34,11 +36,13 @@ export default function AnnotationWorkspace({
   task,
   annotatorId,
   priorFeedback,
+  teamStats = [],
 }: {
   project: Project
   task: Task | null
   annotatorId: string
   priorFeedback?: string | null
+  teamStats?: AnnotatorStat[]
 }) {
   const labels =
     project.label_options && project.label_options.length > 0
@@ -281,6 +285,9 @@ export default function AnnotationWorkspace({
         </strong>
         {project.instructions}
       </div>
+
+      {/* Per-annotator output & quality */}
+      <AnnotatorStatsBar stats={teamStats} />
 
       {/* Main Content */}
       {!task ? (

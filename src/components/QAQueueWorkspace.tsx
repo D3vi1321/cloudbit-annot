@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Check, X, FileJson, Box, FolderDown, Video, Music, FileText, Tag, Flag, Pencil, Crown } from 'lucide-react'
 import { goldMatches } from '@/lib/gold'
+import AnnotatorStatsBar from '@/components/AnnotatorStatsBar'
+import type { AnnotatorStat } from '@/lib/annotatorStats'
 
 interface CanvasPoint {
   x: number
@@ -111,11 +113,13 @@ export default function QAQueueWorkspace({
   tasks,
   reviewerId,
   sessionsByTask = {},
+  teamStats = [],
 }: {
   project: { id: string; title: string; task_type?: string; label_options?: string[] }
   tasks: TaskWithAnnotations[]
   reviewerId: string
   sessionsByTask?: Record<string, TaskSessionInfo>
+  teamStats?: AnnotatorStat[]
 }) {
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   const [rejectNotes, setRejectNotes] = useState<Record<string, string>>({})
@@ -495,6 +499,8 @@ export default function QAQueueWorkspace({
       </div>
 
       <div className="max-w-6xl mx-auto space-y-6">
+        <AnnotatorStatsBar stats={teamStats} />
+
         <div className="flex flex-wrap gap-3 text-xs">
           <span className="px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />

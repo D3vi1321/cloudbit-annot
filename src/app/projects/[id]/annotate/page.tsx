@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import AnnotationWorkspace from '@/components/AnnotationWorkspace'
 import AppShell from '@/components/AppShell'
+import { getProjectAnnotatorStats } from '@/lib/annotatorStats'
 
 export default async function AnnotatePage({
   params,
@@ -83,6 +84,8 @@ export default async function AnnotatePage({
     }
   }
 
+  const teamStats = await getProjectAnnotatorStats(supabase, id)
+
   // Surface reviewer feedback from a previous rejected attempt
   let priorFeedback: string | null = null
   if (currentTask) {
@@ -113,6 +116,7 @@ export default async function AnnotatePage({
         task={currentTask}
         annotatorId={user.id}
         priorFeedback={priorFeedback}
+        teamStats={teamStats}
       />
     </AppShell>
   )

@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import QAQueueWorkspace from '@/components/QAQueueWorkspace'
 import AppShell from '@/components/AppShell'
+import { getProjectAnnotatorStats } from '@/lib/annotatorStats'
 
 export default async function ReviewPage({
   params,
@@ -49,6 +50,8 @@ export default async function ReviewPage({
         .in('task_id', taskIds)
     : { data: [] }
 
+  const teamStats = await getProjectAnnotatorStats(supabase, id)
+
   const sessionsByTask = new Map<
     string,
     { activeSeconds: number; flagged: boolean; timedOut: boolean; flagReason: string | null }
@@ -86,6 +89,7 @@ export default async function ReviewPage({
         tasks={tasks || []}
         reviewerId={user.id}
         sessionsByTask={Object.fromEntries(sessionsByTask)}
+        teamStats={teamStats}
       />
     </AppShell>
   )
