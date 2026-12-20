@@ -84,6 +84,24 @@ export default async function AnnotatePage({
     }
   }
 
+  // Skip corrupted/empty tasks (no media, prompt, or responses): release the
+  // lock and claim the next pending task so bad rows never block the queue.
+  const hasJobContent = (
+    p: { media_url?: string; prompt?: string; text?: string; response_a?: string; response_b?: string } | null | undefined
+  ) => Boolean(p && (p.media_url || p.prompt || p.text || p.response_a || p.response_b))
+
+  for (let i = 0; i < 10 && currentTask && !hasJobContent(currentTask.payload); i++) {
+    await supabase.rpc('release_task', { p_task_id: currentTask.id })
+    currentTask = null
+    const { data: next } = await supabase.rpc('claim_task', { p_project_id: id })
+    currentTask = (next as typeof currentTask) || null
+  }
+  // Safety net: if the loop ended on another empty task, release it too
+  if (currentTask && !hasJobContent(currentTask.payload)) {
+    await supabase.rpc('release_task', { p_task_id: currentTask.id })
+    currentTask = null
+  }
+
   const teamStats = await getProjectAnnotatorStats(supabase, id)
 
   // Surface reviewer feedback from a previous rejected attempt
