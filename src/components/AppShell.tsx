@@ -203,7 +203,7 @@ export default function AppShell({
     <div className="min-h-screen flex">
       {/* Desktop sidebar */}
       <aside
-        className={`hidden lg:flex flex-col shrink-0 border-r border-white/10 bg-[#0A0F1C]/80 backdrop-blur-xl transition-all duration-300 ${
+        className={`relative hidden lg:flex flex-col shrink-0 border-r border-white/10 bg-[#0A0F1C]/80 backdrop-blur-xl transition-all duration-300 ${
           collapsed ? 'w-[68px]' : 'w-64'
         }`}
       >
