@@ -123,6 +123,7 @@ export default function QAQueueWorkspace({
   const [editDraft, setEditDraft] = useState<Record<string, { labels: string[]; winner: string; score: number; notes: string }>>({})
   const [filterModality, setFilterModality] = useState<'all' | 'image' | 'video' | 'audio' | 'text'>('all')
   const [filterFlags, setFilterFlags] = useState<'all' | 'flagged' | 'gold'>('all')
+  const [queueIdx, setQueueIdx] = useState(0)
   const supabase = createClient()
   const router = useRouter()
 
@@ -147,6 +148,9 @@ export default function QAQueueWorkspace({
     if (filterFlags === 'gold' && !t.is_gold) return false
     return true
   })
+
+  // One-task-at-a-time review: clamp index when the queue shrinks
+  const safeIdx = Math.min(queueIdx, Math.max(0, visibleSubmitted.length - 1))
 
   async function handleDecision(
     taskId: string,
@@ -509,7 +513,7 @@ export default function QAQueueWorkspace({
             {(['all', 'image', 'video', 'audio', 'text'] as const).map((m) => (
               <button
                 key={m}
-                onClick={() => setFilterModality(m)}
+                onClick={() => { setFilterModality(m); setQueueIdx(0) }}
                 className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition capitalize ${
                   filterModality === m
                     ? 'bg-indigo-500/20 border-indigo-500/50 text-indigo-200'
@@ -527,7 +531,7 @@ export default function QAQueueWorkspace({
             ] as const).map((f) => (
               <button
                 key={f.k}
-                onClick={() => setFilterFlags(f.k)}
+                onClick={() => { setFilterFlags(f.k); setQueueIdx(0) }}
                 className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${
                   filterFlags === f.k
                     ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
@@ -550,8 +554,42 @@ export default function QAQueueWorkspace({
               : 'No tasks match the current filters.'}
           </div>
         ) : (
-          <div className="space-y-5">
-            {visibleSubmitted.map((task) => {
+          <div className="space-y-4">
+            {/* One-at-a-time reviewer navigation */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setQueueIdx((i) => Math.max(0, i - 1))}
+                  disabled={safeIdx === 0}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 disabled:opacity-40 transition"
+                >
+                  ← Prev
+                </button>
+                <span className="text-xs font-mono text-slate-400 px-2">
+                  Task {safeIdx + 1} of {visibleSubmitted.length}
+                </span>
+                <button
+                  onClick={() => setQueueIdx((i) => Math.min(visibleSubmitted.length - 1, i + 1))}
+                  disabled={safeIdx >= visibleSubmitted.length - 1}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 disabled:opacity-40 transition"
+                >
+                  Next →
+                </button>
+              </div>
+              <div className="flex items-center gap-2 flex-1 sm:max-w-xs">
+                <div className="flex-1 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-cyan-400 transition-all duration-300"
+                    style={{ width: `${visibleSubmitted.length ? ((safeIdx + 1) / visibleSubmitted.length) * 100 : 0}%` }}
+                  />
+                </div>
+                <span className="text-[10px] text-slate-500 font-mono whitespace-nowrap">
+                  {approvedTasks.length} approved
+                </span>
+              </div>
+            </div>
+
+            {visibleSubmitted.slice(safeIdx, safeIdx + 1).map((task) => {
               const latestAnnotation = task.annotations?.[task.annotations.length - 1]
               const res = latestAnnotation?.result
               const mediaType = detectMediaType(task, project.task_type)
