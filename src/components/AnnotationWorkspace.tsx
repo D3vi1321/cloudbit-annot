@@ -45,6 +45,10 @@ export default function AnnotationWorkspace({
       ? project.label_options
       : ['Approved', 'Needs Fix', 'Invalid']
 
+  // Normalize payload — malformed/imported rows can have null payloads,
+  // which previously crashed the workspace with a TypeError.
+  const payload = task?.payload || {}
+
   const [selectedLabels, setSelectedLabels] = useState<string[]>([])
   const [winner, setWinner] = useState<string>('')
   const [qualityScore, setQualityScore] = useState<number>(4)
@@ -211,18 +215,18 @@ export default function AnnotationWorkspace({
 
   const isVideo =
     project.task_type === 'video_labeling' ||
-    task?.payload.mime_type?.startsWith('video/') ||
-    Boolean(task?.payload.media_url?.match(/\.(mp4|webm|mov)$/i))
+    payload.mime_type?.startsWith('video/') ||
+    Boolean(payload.media_url?.match(/\.(mp4|webm|mov)$/i))
 
   const isAudio =
     project.task_type === 'audio_labeling' ||
-    task?.payload.mime_type?.startsWith('audio/') ||
-    Boolean(task?.payload.media_url?.match(/\.(mp3|wav|ogg)$/i))
+    payload.mime_type?.startsWith('audio/') ||
+    Boolean(payload.media_url?.match(/\.(mp3|wav|ogg)$/i))
 
   const isImage =
     project.task_type === 'image_labeling' ||
-    task?.payload.mime_type?.startsWith('image/') ||
-    Boolean(task?.payload.media_url?.match(/\.(jpg|jpeg|png|webp|gif)$/i))
+    payload.mime_type?.startsWith('image/') ||
+    Boolean(payload.media_url?.match(/\.(jpg|jpeg|png|webp|gif)$/i))
 
   const canSubmit =
     selectedLabels.length > 0 || Boolean(winner) || imageShapes.length > 0
@@ -273,10 +277,12 @@ export default function AnnotationWorkspace({
       {/* Main Content */}
       {!task ? (
         <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-          <CheckCircle2 className="w-12 h-12 text-emerald-400 mb-3" />
-          <h2 className="text-xl font-bold mb-1">All Tasks Completed!</h2>
-          <p className="text-sm text-slate-400 mb-6">
-            There are no pending tasks remaining in this project.
+          <div className="w-16 h-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center mb-4">
+            <CheckCircle2 className="w-8 h-8 text-emerald-400" />
+          </div>
+          <h2 className="text-xl font-bold mb-1">No Jobs Available</h2>
+          <p className="text-sm text-slate-400 mb-6 max-w-sm">
+            There are no pending tasks in this project right now. Check back later or pick another project from the dashboard.
           </p>
           <Link
             href="/dashboard"
@@ -289,10 +295,10 @@ export default function AnnotationWorkspace({
         <div className="flex-1 max-w-6xl w-full mx-auto p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* LEFT 2 COLUMNS: Media / Text Viewer */}
           <div className="bg-slate-900 border border-white/10 rounded-2xl p-5 flex flex-col justify-center">
-            {isImage && task.payload.media_url && (
+            {isImage && payload.media_url && (
               <div className="h-[60vh] lg:h-[560px] rounded-xl overflow-hidden border border-white/10 bg-black">
                 <ImageAnnotatorCanvas
-                  mediaUrl={task.payload.media_url}
+                  mediaUrl={payload.media_url}
                   labels={labels}
                   shapes={imageShapes}
                   onShapesChange={setImageShapes}
@@ -301,38 +307,38 @@ export default function AnnotationWorkspace({
               </div>
             )}
 
-            {isVideo && task.payload.media_url && (
+            {isVideo && payload.media_url && (
               <div className="space-y-2">
-                <p className="text-xs text-slate-400">{task.payload.file_name}</p>
+                <p className="text-xs text-slate-400">{payload.file_name}</p>
                 <video
-                  src={task.payload.media_url}
+                  src={payload.media_url}
                   controls
                   className="w-full max-h-[60vh] lg:max-h-[500px] rounded-xl bg-black border border-white/10"
                 />
               </div>
             )}
 
-            {isAudio && task.payload.media_url && (
+            {isAudio && payload.media_url && (
               <div className="p-8 text-center space-y-4">
                 <p className="text-sm text-slate-300 font-medium">
-                  {task.payload.file_name}
+                  {payload.file_name}
                 </p>
-                <audio src={task.payload.media_url} controls className="w-full" />
+                <audio src={payload.media_url} controls className="w-full" />
               </div>
             )}
 
-            {!task.payload.media_url && (
+            {!payload.media_url && (
               <div className="space-y-4">
                 <div className="bg-black/40 p-4 rounded-xl border border-white/10">
                   <span className="text-xs uppercase text-slate-400 font-semibold">
                     Prompt / Text
                   </span>
                   <p className="mt-1 text-base text-white whitespace-pre-wrap">
-                    {task.payload.prompt || task.payload.text}
+                    {payload.prompt || payload.text}
                   </p>
                 </div>
 
-                {task.payload.response_a && (
+                {payload.response_a && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div
                       onClick={() => setWinner('response_a')}
@@ -346,7 +352,7 @@ export default function AnnotationWorkspace({
                         Response A
                       </strong>
                       <p className="text-sm text-slate-200 whitespace-pre-wrap">
-                        {task.payload.response_a}
+                        {payload.response_a}
                       </p>
                     </div>
                     <div
@@ -361,7 +367,7 @@ export default function AnnotationWorkspace({
                         Response B
                       </strong>
                       <p className="text-sm text-slate-200 whitespace-pre-wrap">
-                        {task.payload.response_b}
+                        {payload.response_b}
                       </p>
                     </div>
                   </div>
@@ -377,7 +383,7 @@ export default function AnnotationWorkspace({
           >
             <div className="space-y-5">
               {/* Pairwise Quick Pick (only shown when response_a exists) */}
-              {task.payload.response_a && (
+              {payload.response_a && (
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
                     Preferred Response *
